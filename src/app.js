@@ -13,7 +13,7 @@ import {
 } from "./db.js";
 import { cloudConfigured, cloudReady, initializeCloud, signIn, signUp, signOut, synchronize, queueCloudSync } from "./cloud.js";
 import {
-  dateOnly,
+  dateOnly, addDaysISO,
   errorsInLastDays,
   scheduleFailure,
   scheduleNewlyLearned,
@@ -168,7 +168,17 @@ function learnedCount() {
 }
 
 function dueWords() {
-  return buildReviewQueue(WORDS, state.progress);
+  const today=dateOnly();
+  return [...WORDS.filter(w=>writingDue(progressFor(w.id),today)), ...buildReviewQueue(WORDS,state.progress,today)];
+}
+function writingDue(p,today=dateOnly()){
+  return !p.mastered && p.pendingWriting && p.nextReviewAt<=today;
+}
+function deferWriting(p){
+  return {...scheduleFailure(p),pendingWriting:true,nextReviewAt:addDaysISO(1)};
+}
+function learned(p){
+  return scheduleNewlyLearned({...p,learningStep:3,bestLearningStep:3,pendingWriting:false});
 }
 
 function levelProgressMarkup() {
@@ -339,6 +349,7 @@ function renderTopicIntro() {
   const theme = themeById(state.topicId);
   const words = topicWords(theme.id);
   const mastered = words.filter(word => progressFor(word.id).mastered).length;
+  const available=words.some(w=>canStudy(progressFor(w.id)));
   const photos = words.filter(word => state.images.has(word.id)).length;
   const unlocked = themeUnlocked(theme.id);
 
@@ -387,51 +398,46 @@ function renderTopicIntro() {
       <div class="master-bar"><div style="width:${topicProgress(theme.id)}%"></div></div>
     </div>
 
-    <div class="stage-strip" aria-label="Etapas">
-      <div class="stage-chip active">1 · 🃏 Flashcards</div>
-      <div class="stage-chip">2 · 🎯 Reconocer</div>
-      <div class="stage-chip">3 · ✍️ Escribir</div>
-    </div>
-
     <div class="review-card">
-      <h2>Cómo funciona</h2>
-      <p class="muted small">
-        Primero verás cada palabra como una tarjeta. Después tendrás preguntas variadas: significado, fotografía,
-        traducción inversa y artículo. La última fase exige escribir la palabra.
-      </p>
-      <button class="btn primary" id="startTopic">Empezar este tema</button>
+      <h2>${mastered===words.length ? "Tema dominado" : available ? "De cinco en cinco" : "Por hoy has terminado"}</h2>
+      <p class="muted small">${mastered===words.length ? "Encontrarás las palabras en Repasar cuando toque." : available ? "Descubre cinco palabras y reconócelas en preguntas cortas. Mientras aprendes las siguientes, escribirás las anteriores. Al final habrá como máximo una ronda de refuerzo." : "Las que te costaron volverán mañana en Repasar."}</p>
+      ${available ? '<button class="btn primary" id="startTopic">Empezar este tema</button>' : '<button class="btn primary" id="openReview">Ir a Repasar</button>'}
     </div>
   `;
 }
-function startTopic(topicId) {
-  const remaining = topicWords(topicId).filter(word => !progressFor(word.id).mastered);
+function canStudy(p){
+  return !p.mastered && (!p.pendingWriting || writingDue(p));
+}
 
-  if (!remaining.length) {
-    state.session = {
-      type: "learning",
-      topicId,
-      phase: "complete",
-      cycle: 1,
-      queue: [],
-      index: 0
-    };
-  } else {
-    state.session = {
-      type: "learning",
-      topicId,
-      phase: "flashcard",
-      cycle: 1,
-      queue: remaining.map(word => word.id),
-      index: 0,
-      revealed: false,
-      articleRevealed: false,
-      answered: false,
-      feedback: null,
-      selected: null
-    };
+// Each word gets one task per skill. Insert delayed writing into the next batch.
+function lessonPlan(words){
+  const tasks=[];
+  let previous=[];
+  const fresh=words.filter(w=>!progressFor(w.id).pendingWriting);
+  const due=words.filter(w=>progressFor(w.id).pendingWriting);
+  for(let i=0;i<fresh.length;i+=5){
+    const group=fresh.slice(i,i+5);
+    const batch=i/5+1;
+    const steps=["flashcard","choice"].flatMap(phase=>group.map((w,k)=>({id:w.id,phase,batch,k})));
+    const slots=steps.length+previous.length;
+    let j=0;
+    for(let n=0;n<slots;n++){
+      if(j<previous.length && n===Math.floor((j+1)*slots/(previous.length+1))){
+        tasks.push(previous[j++]);
+      }else if(steps.length) tasks.push(steps.shift());
+      else tasks.push(previous[j++]);
+    }
+    previous=group.map(w=>({id:w.id,phase:"typing",batch}));
   }
+  tasks.push(...previous);
+  for(const w of due) tasks.push({id:w.id,phase:"typing",due:true});
+  return tasks;
+}
 
-  state.screen = "session";
+function startTopic(topicId) {
+  const tasks=lessonPlan(topicWords(topicId).filter(w=>canStudy(progressFor(w.id))));
+  state.session={type:"learning",topicId,tasks,index:0,phase:tasks[0]?.phase || "complete",misses:[],retry:false};
+  state.screen="session";
   render();
 }
 
@@ -440,8 +446,8 @@ function stageMarkup(activePhase) {
     <div class="stage-strip">
       ${PHASES.map((phase, index) => {
         const phaseIndex = PHASES.indexOf(activePhase);
-        const cls = index < phaseIndex ? "done" : index === phaseIndex ? "active" : "";
-        const labels = ["1 · 🃏 Flashcards", "2 · 🎯 Elegir", "3 · ✍️ Escribir"];
+        const cls = index === phaseIndex ? "active" : "";
+        const labels = ["🃏 Tarjetas", "🎯 Reconocer", "✍️ Escribir"];
         return `<div class="stage-chip ${cls}">${labels[index]}</div>`;
       }).join("")}
     </div>
@@ -449,13 +455,13 @@ function stageMarkup(activePhase) {
 }
 
 function sessionWord() {
-  return wordById(state.session?.queue[state.session?.index]);
+  return wordById(state.session.tasks[state.session.index].id);
 }
 
 function sessionProgressPercent() {
   const session = state.session;
-  if (!session?.queue.length) return 100;
-  return Math.round((session.index / session.queue.length) * 100);
+  if (!session?.tasks.length) return 100;
+  return Math.round((session.index / session.tasks.length) * 100);
 }
 
 function hasWordPhoto(word) {
@@ -506,12 +512,14 @@ function renderLearningSession() {
   const theme = themeById(session.topicId);
 
   if (session.phase === "complete") {
+    const words=topicWords(session.topicId);
+    const pending=words.filter(w=>!progressFor(w.id).mastered).length;
     return `
       <section class="activity-screen activity-complete">
         <div class="celebrate">
-          <div class="emoji">🏆</div>
-          <h2>¡Tema dominado!</h2>
-          <p>Estas palabras ya han entrado en tu sistema de repetición. La primera revisión aparecerá dentro de 3 días.</p>
+          <div class="emoji">${pending?"🌱":"🏆"}</div>
+          <h2>${pending?"¡Sesión terminada!":"¡Tema dominado!"}</h2>
+          <p>${words.length-pending} de ${words.length} dominadas. ${pending ? (pending===1?"Queda una palabra para mañana":"Quedan "+pending+" palabras para mañana")+" en Repasar." : "Las palabras nuevas volverán en 3 días."}</p>
           <button class="btn primary" id="finishTopic">Volver al camino</button>
         </div>
       </section>
@@ -519,7 +527,9 @@ function renderLearningSession() {
   }
 
   const word = sessionWord();
-  const count = `${Math.min(session.index + 1, session.queue.length)} / ${session.queue.length}`;
+  const task=session.tasks[session.index];
+  const subtitle=session.retry?"Último refuerzo":task.due?"Escritura pendiente":(task.phase==="typing"?"Escribe · tanda ":"Tanda ")+task.batch;
+  const count = `${session.index+1} / ${session.tasks.length}`;
 
   let body = "";
   if (session.phase === "flashcard") body = renderFlashcard(word);
@@ -530,7 +540,7 @@ function renderLearningSession() {
     <section class="activity-screen">
       <header class="activity-header">
         <button class="back-btn" id="leaveSession">←</button>
-        <div class="activity-title"><b>${theme.icon} ${escapeHTML(theme.name)}</b><small>Ciclo ${session.cycle}</small></div>
+        <div class="activity-title"><b>${theme.icon} ${escapeHTML(theme.name)}</b><small>${subtitle}</small></div>
         <span class="activity-count">${count}</span>
       </header>
       ${stageMarkup(session.phase)}
@@ -543,6 +553,7 @@ function renderLearningSession() {
 }
 function renderFlashcard(word) {
   const revealed = state.session.revealed;
+  if(state.session.answered)return `<section class="question-card compact-question"><h2>${escapeHTML(fullGerman(word))}</h2>${imageMarkup(word)}</section>${feedbackDock("continueQuestion")}`;
 
   return `
     <article class="study-card" id="studyCard">
@@ -571,21 +582,40 @@ function renderFlashcard(word) {
   `;
 }
 function optionCandidates(word) {
-  const sameTheme = topicWords(word.themeId).filter(candidate => candidate.id !== word.id);
-  const widerPool = WORDS.filter(candidate => candidate.id !== word.id && candidate.themeId !== word.themeId);
-  const pool = sameTheme.length >= 3 ? sameTheme : [...sameTheme, ...widerPool];
-  const shuffled = [...pool].sort(() => Math.random() - .5).slice(0, 3);
-  return [word, ...shuffled].sort(() => Math.random() - .5);
+  const pool=[word];
+  const seen=new Set([word.spanish.toLowerCase(),word.german.toLowerCase()]);
+  const batch=state.session.tasks?.[state.session.index]?.batch;
+  const familiar=new Set(state.session.tasks?.filter(t=>t.batch===batch).map(t=>t.id));
+  for(const list of [topicWords(word.themeId).filter(w=>familiar.has(w.id)),topicWords(word.themeId),WORDS]){
+    for(const w of [...list].sort(()=>Math.random()-.5)){
+      if(seen.has(w.spanish.toLowerCase())||seen.has(w.german.toLowerCase()))continue;
+      pool.push(w);
+      seen.add(w.spanish.toLowerCase());
+      seen.add(w.german.toLowerCase());
+      if(pool.length===4)return pool.sort(()=>Math.random()-.5);
+    }
+  }
+  return pool;
 }
-
+function missingWord(word){
+  if(!/^[\p{L}]+$/u.test(word.german))return "";
+  const pattern=new RegExp("(?<![\\p{L}])"+word.german+"(?![\\p{L}])","giu");
+  for(const line of (word.example||"").split(/(?<=[.!?])\s+/)){
+    const gap=line.replace(pattern,"____");
+    if(gap!==line && gap.length<=85 && gap.split("____").length===2 && /\p{L}/u.test(gap))return gap;
+  }
+  return "";
+}
 function prepareChoiceQuestion(word) {
   const session = state.session;
   if (session.optionWordId === word.id && session.options?.length) return;
-
-  const kinds = ["translation", "image", "reverse", "article"];
-  let kind = kinds[(session.index + (session.cycle || 0)) % kinds.length];
-  if (kind === "article" && !word.article) kind = "reverse";
-
+  const task=session.tasks[session.index];
+  const slot=(task.k+task.batch-1)%5;
+  let kind=["image","reverse","context","translation","article"][slot];
+  const gap=missingWord(word);
+  if(kind==="article"&&!word.article)kind="context";
+  if(kind==="context"&&!gap)kind="reverse";
+  session.gap=gap;
   session.optionWordId = word.id;
   session.questionKind = kind;
 
@@ -593,8 +623,7 @@ function prepareChoiceQuestion(word) {
     session.options = [
       { value: "article:der", label: "der" },
       { value: "article:die", label: "die" },
-      { value: "article:das", label: "das" },
-      { value: "article:none", label: "sin artículo" }
+      { value: "article:das", label: "das" }
     ];
     session.correctChoice = `article:${word.article || "none"}`;
     return;
@@ -612,7 +641,7 @@ function renderChoiceQuestion(word) {
   prepareChoiceQuestion(word);
 
   const kind = session.questionKind;
-  const question = kind === "image"
+  const question = kind==="context" ? "¿Qué palabra falta?" : kind === "image"
     ? germanPromptTitle(word)
     : kind === "reverse"
       ? "¿Qué significa esta palabra?"
@@ -621,12 +650,14 @@ function renderChoiceQuestion(word) {
         : "¿Cómo se dice en alemán?";
 
   let prompt = "";
-  if (kind === "image") {
+  if(kind==="context"){
+    prompt=`<div class="prompt">${escapeHTML(session.gap)}</div><p class="small muted">${escapeHTML(word.spanish)}</p>`;
+  } else if (kind === "image") {
     prompt = imageMarkup(word, "question-photo");
   } else if (kind === "reverse") {
     prompt = `<div class="prompt">${escapeHTML(word.german)}</div>`;
   } else if (kind === "article") {
-    prompt = `<div class="prompt">${escapeHTML(word.german)}</div><p class="small muted">Elige der, die, das o “sin artículo”.</p>`;
+    prompt = `<div class="prompt">${escapeHTML(word.german)}</div><p class="small muted">Elige der, die o das.</p>`;
   } else {
     prompt = `<div class="prompt">${escapeHTML(word.spanish)}</div>`;
   }
@@ -662,16 +693,17 @@ function renderTypingQuestion(word) {
       <h2>${germanPromptTitle(word,true)}</h2>
       ${imageMarkup(word, "question-photo")}
       <input id="typingAnswer" class="answer-input" type="text" autocomplete="off" autocapitalize="off"
-        spellcheck="false" placeholder="Escribe en alemán…" ${session.answered ? "disabled" : ""}>
-      <p class="small muted">Mayúsculas y minúsculas no importan. Puedes escribir el sustantivo con o sin artículo.</p>
+        spellcheck="false" value="${escapeHTML(session.response||'')}" placeholder="Escribe en alemán…" ${session.answered ? "disabled" : ""}>
+      <p class="small muted">${session.answered ? "" : "El artículo es opcional. Se aceptan mayúsculas y minúsculas."}</p>
     </section>
 
     ${session.answered
       ? feedbackDock("continueQuestion")
-      : '<div class="activity-actions"><button class="btn primary" id="checkTyping">Comprobar</button></div>'}
+      : '<div class="activity-actions split"><button class="btn secondary" id="skipTyping">No lo sé</button><button class="btn primary" id="checkTyping">Comprobar</button></div>'}
   `;
 }
 async function flashcardResult(knew) {
+  const session=state.session;
   const word = sessionWord();
   let p = progressFor(word.id);
   const now = dateOnly();
@@ -692,12 +724,15 @@ async function flashcardResult(knew) {
       ...p,
       flashcardSeenCount: (p.flashcardSeenCount || 0) + 1
     }, now);
-    // A missed flashcard must be seen again before leaving phase 1.
-    state.session.queue.push(word.id);
+    session.feedbackTone="wrong";
+    session.feedback=`<strong>Fíjate en la palabra</strong><span>${escapeHTML(wordExample(word))}</span>`;
+    session.revealed=true;
+    session.answered=true;
   }
-
   await persist(p);
-  nextLearningItem();
+  if(state.session!==session)return;
+  if(knew)nextLearningItem();
+  else render();
 }
 
 async function choiceResult(optionId) {
@@ -714,29 +749,22 @@ async function choiceResult(optionId) {
   session.feedbackTone = correct ? "correct" : "wrong";
 
   if (correct) {
-    const cleanNext = p.learningStep === 1 ? 2 : 0;
     p = {
       ...p,
       known: true,
-      learningStep: cleanNext,
-      bestLearningStep: Math.max(p.bestLearningStep || 0, cleanNext),
+      learningStep: 2,
+      bestLearningStep: Math.max(p.bestLearningStep || 0, 2),
       lastSeenAt: now,
       lastSuccessAt: now,
       correctCount: (p.correctCount || 0) + 1
     };
-    session.feedback = wordExplanation(
-      word,
-      true,
-      cleanNext === 2 ? "Has completado correctamente esta fase." : "La palabra seguirá reforzándose porque la secuencia anterior no estaba limpia."
-    );
+    session.feedback=wordExplanation(word,true);
   } else {
-    p = scheduleFailure(p, now);
-    session.queue.push(word.id);
-    session.feedback = wordExplanation(word, false, "Volverá a aparecer para que la consolides.");
+    p=scheduleFailure(p,now);
+    session.feedback=wordExplanation(word,false,"Practicarás la escritura más adelante.");
   }
-
   await persist(p);
-  render();
+  if(state.session===session)render();
 }
 function normalizeAnswer(value) {
   return String(value || "")
@@ -746,46 +774,24 @@ function normalizeAnswer(value) {
     .replace(/\s+/g, " ");
 }
 
-async function typingResult() {
+async function typingResult(skip=false) {
   if (state.session.answered) return;
 
   const input = document.querySelector("#typingAnswer");
   const word = sessionWord();
   const value = input?.value || "";
-  if (!value.trim()) return;
+  if (!skip && !value.trim()) return;
 
-  const correct = normalizeAnswer(value) === normalizeAnswer(word.german);
-  const now = dateOnly();
-  let p = progressFor(word.id);
-
-  state.session.answered = true;
-  state.session.feedbackTone = correct ? "correct" : "wrong";
-
-  if (correct && p.learningStep === 2) {
-    p = scheduleNewlyLearned({
-      ...p,
-      learningStep: 3,
-      bestLearningStep: 3
-    }, now);
-    state.session.feedback = wordExplanation(word, true, "Has completado las tres fases y esta palabra entra en repetición espaciada.");
-  } else if (correct) {
-    p = {
-      ...p,
-      known: true,
-      learningStep: 0,
-      lastSeenAt: now,
-      lastSuccessAt: now,
-      correctCount: (p.correctCount || 0) + 1
-    };
-    state.session.feedback = wordExplanation(word, true, "La respuesta es correcta, pero repetirás un ciclo corto porque hubo un fallo previo.");
-  } else {
-    p = scheduleFailure(p, now);
-    state.session.queue.push(word.id);
-    state.session.feedback = wordExplanation(word, false, "Volverá a aparecer antes de poder considerarla aprendida.");
-  }
-
-  await persist(p);
-  render();
+  const correct = !skip && normalizeAnswer(value) === normalizeAnswer(word.german);
+  const session=state.session;
+  const p=progressFor(word.id);
+  session.response=value;
+  session.answered=true;
+  session.feedbackTone=correct?"correct":"wrong";
+  if(!correct && !session.retry)session.misses.push({id:word.id,at:session.index});
+  session.feedback=wordExplanation(word,correct,correct?"Aprendida.":session.retry?"Vuelve mañana en Repasar.":"La guardamos para reforzarla más adelante.");
+  await persist(correct ? learned(p) : deferWriting(p));
+  if(state.session===session)render();
 }
 function resetQuestionState() {
   const session = state.session;
@@ -801,40 +807,24 @@ function resetQuestionState() {
   session.questionKind = null;
 }
 function nextLearningItem() {
-  state.session.index += 1;
-  resetQuestionState();
-
-  if (state.session.index < state.session.queue.length) {
-    render();
-    return;
+  const s=state.session;
+  s.index++;
+  if(s.index===s.tasks.length && !s.retry){
+    const retry=[];
+    for(const miss of s.misses){
+      // Never repeat immediately, even when only one mistake remains.
+      if(s.tasks.length+retry.length-miss.at-1>=4)retry.push({id:miss.id,phase:"typing"});
+    }
+    s.tasks=retry;
+    s.index=0;
+    s.retry=true;
   }
-
-  const topicId = state.session.topicId;
-  const unmastered = topicWords(topicId).filter(word => !progressFor(word.id).mastered);
-
-  if (state.session.phase === "flashcard") {
-    state.session.phase = "choice";
-    state.session.queue = unmastered.map(word => word.id);
-    state.session.index = 0;
-  } else if (state.session.phase === "choice") {
-    state.session.phase = "typing";
-    state.session.queue = unmastered.map(word => word.id);
-    state.session.index = 0;
-  } else if (!unmastered.length) {
-    state.session.phase = "complete";
-    state.session.queue = [];
-    state.session.index = 0;
-  } else {
-    state.session.phase = "flashcard";
-    state.session.cycle += 1;
-    state.session.queue = unmastered.map(word => word.id);
-    state.session.index = 0;
-  }
-
   resetQuestionState();
+  s.response="";
+  s.swiping=false;
+  s.phase=s.tasks[s.index]?.phase || "complete";
   render();
 }
-
 
 function checkpointPool(checkpoint) {
   const ids = new Set(checkpointThemes(checkpoint).map(theme => theme.id));
@@ -1113,7 +1103,7 @@ function renderReviewPage() {
         return `
           <div class="review-row">
             <div><b>${escapeHTML(word.article ? word.article + " " : "")}${escapeHTML(word.german)}</b><small>${escapeHTML(word.spanish)}</small></div>
-            <span class="urgency">${errorsInLastDays(p)} fallos · prioridad ${reviewUrgency(p).toFixed(1)}</span>
+            <span class="urgency">${writingDue(p) ? "Practica la escritura" : errorsInLastDays(p)+" fallos · prioridad "+reviewUrgency(p).toFixed(1)}</span>
           </div>
         `;
       }).join("") : '<div class="empty-card">🌱 No tienes repasos vencidos. Sigue aprendiendo temas nuevos.</div>'}
@@ -1155,7 +1145,7 @@ function renderReviewSession() {
     `;
   }
 
-  const typed = session.index % 3 === 1;
+  const typed = writingDue(progressFor(word.id)) || session.index % 3 === 1;
   const reverse = session.index % 3 === 2;
 
   let body;
@@ -1208,19 +1198,19 @@ function renderReviewSession() {
   `;
 }
 async function reviewResult(correct) {
+  if(state.session.answered)return;
   const word = wordById(state.session.queue[state.session.index]);
   let p = progressFor(word.id);
   const now = dateOnly();
 
   if (correct) {
-    p = scheduleReviewSuccess(p, now);
+    p = writingDue(p) ? learned(p) : scheduleReviewSuccess(p, now);
     state.session.feedbackTone = "correct";
     state.session.feedback = wordExplanation(word, true, "El siguiente repaso queda programado automáticamente.");
   } else {
-    p = scheduleFailure(p, now);
-    state.session.queue.push(word.id);
+    p = writingDue(p) ? deferWriting(p) : scheduleFailure(p, now);
     state.session.feedbackTone = "wrong";
-    state.session.feedback = wordExplanation(word, false, "La volverás a ver al final de esta sesión y pronto otra vez.");
+    state.session.feedback = wordExplanation(word, false, "Volverá en un próximo repaso.");
   }
 
   state.session.answered = true;
@@ -1368,7 +1358,8 @@ function bindQuestions() {
   });
 
   document.querySelector("#continueQuestion")?.addEventListener("click", nextLearningItem);
-  document.querySelector("#checkTyping")?.addEventListener("click", typingResult);
+  document.querySelector("#checkTyping")?.addEventListener("click", () => typingResult());
+  document.querySelector("#skipTyping")?.addEventListener("click",()=>typingResult(true));
   document.querySelector("#typingAnswer")?.addEventListener("keydown", event => {
     if (event.key === "Enter") typingResult();
   });
@@ -1376,7 +1367,7 @@ function bindQuestions() {
 
 function bindFlashcard() {
   const card = document.querySelector("#studyCard");
-  if (!card) return;
+  if (!card || state.session.answered) return;
 
   const photoInput = document.querySelector("#photoInput");
   photoInput?.addEventListener("change", handlePhotoUpload);
@@ -1444,11 +1435,13 @@ function bindFlashcard() {
 }
 
 function animateSwipe(knew) {
-  const card = document.querySelector("#studyCard");
-  if (!card) return flashcardResult(knew);
+  const s=state.session;
+  if(!s || s.swiping || s.answered)return;
+  s.swiping=true;
+  const card=document.querySelector("#studyCard");
 
   card.classList.add(knew ? "swipe-right" : "swipe-left");
-  window.setTimeout(() => flashcardResult(knew), 170);
+  window.setTimeout(() => {if(state.session===s)flashcardResult(knew);}, 170);
 }
 
 async function handlePhotoUpload(event) {
