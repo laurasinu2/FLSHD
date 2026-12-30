@@ -1,3 +1,4 @@
+import {story} from "./story.js";
 import {picture} from "./photos.js";
 import {drawAtlas} from "./atlas.js";
 import {phraseFor} from "./phrases.js";
@@ -303,30 +304,62 @@ function render() {
 }
 
 
-const zoneNames=["Bahía de los saludos","Costa de los viajeros","Archipiélago del hogar","Mar de las palabras","Islas del encuentro","Bahía verde","Costa de los sueños","Puerto del alemán"];
+const zoneNames=["A la deriva","El bote","La pesca","A toda vela","La boya","Las balizas","La tormenta","Las rompientes","El valle de las brasas"];
+const symbols="🪵 🪢 🪵 🕸️ 🛢️ 🛶 🏓 🪣 🪑 🧺 🔪 🧵 🪝 🐟 🟫 💧 🍶 🐦 🪵 🪚 ⚒️ 🪡 ⛵ 🪢 ⚓ 🛶 🌬️ ⭕ 🔑 🫗 🏮 🗺️ 🧭 ⏳ 📔 🌊 🔪 ⚓ 🪵 🪢 🛠️ ⛵ 🛶 ⚖️ 🌊 🪨 🌊 👣".split(" ");
 let destination=null;
 function art(name,open=false){
  return '<canvas width="320" height="240" aria-hidden="true" data-art="'+name+'" data-open="'+open+'"></canvas>';
 }
+function voyage(){
+ const first=CHECKPOINTS.findIndex(c=>!checkpointPassed(c.id));
+ const section=first<0?8:first;
+ let count=section*6;
+ while(count<48 && count<section*6+6 && resultFor(THEMES[count].id).stars>=2) count++;
+ return {section,count};
+}
+function reward(i){
+ const h=story[i];
+ return `<div class="prize"><span aria-hidden="true">${symbols[i]}</span><div><strong>${escapeHTML(h.item)}</strong><br>${escapeHTML(h.use)}.</div></div>`;
+}
+function chapter(i){
+ const h=story.slice(0,i+1).reverse().find(x=>x.scene);
+ return `<h3>${escapeHTML(h.chapter)}</h3><p>${escapeHTML(h.scene)}</p>`;
+}
 function renderHome(){
- return '<section class="atlas" aria-label="Mapa de alemán A1">'+CHECKPOINTS.map((cp,b)=>{
-  const group=checkpointThemes(cp),passed=checkpointPassed(cp.id),ready=checkpointAvailable(cp);
-  const done=group.filter(t=>resultFor(t.id).stars>=2).length;
-  return `<section class="zone"><header><small>ZONA ${b+1} · ${done}/6 ISLAS</small><h2>${zoneNames[b]}</h2></header>
-   <div class="sea" data-done="${done}"><canvas class="route" width="600" aria-hidden="true"></canvas>
-   ${group.map((t,k)=>{
-    const r=resultFor(t.id),open=themeUnlocked(t.id),won=r.stars>=2;
-    const pos=[49,24,36,68,76,45][k],num=b*6+k+1;
-    return `<button class="isle ${open?won?'won':'ready':'sealed'}" style="left:${b%2?100-pos:pos}%;top:${k*202}px" data-topic="${t.id}" aria-label="Isla ${num}. ${escapeHTML(t.name)}. ${open?r.stars+' estrellas':'Bloqueada'}">
-     <span class="land">${art(k+b)}<b>${num}</b><i class="padlock"></i></span>
-     <span class="isle-label">${escapeHTML(t.name.replace(" · Parte "," · "))}${starRow(r.stars)}</span></button>`;
+ const {section,count}=voyage();
+ const b=Math.min(section,destination?.block??section);
+ const cp=CHECKPOINTS[b],land=b===8,passed=!land&&checkpointPassed(cp.id);
+ const end=Math.min(count,b*6+6),i=land?48:Math.min(end,b*6+5);
+ const ready=!land&&checkpointAvailable(cp);
+ const header=`<div class="panorama"><img src="./voyage/scene${b}.webp" alt="">
+ <div><small>LAS TRES OLAS · ${land?'A2':'A1 · TRAMO '+(b+1)+' / 8'}</small>
+ <h2>${zoneNames[b]}</h2></div></div>
+ <div class="logbook">
+ <nav aria-label="Tramos del viaje">
+ <button data-leg="${b-1}" aria-label="Tramo anterior" ${b?'':'disabled'}>‹</button>
+ <details><summary>Bitácora · ${count}/48</summary>
+ <div>${count?story.slice(0,count).map((h,k)=>(h.scene?chapter(k):'')+reward(k)).join(""):"Tu viaje empieza en el agua. Consigue dos estrellas para recuperar la primera tabla."}</div></details>
+ <button data-leg="${b+1}" aria-label="Tramo siguiente" ${b<section?'':'disabled'}>›</button>
+ </nav>
+ ${chapter(i)}
+ ${land?'<strong>A1 completado · Las actividades de A2 llegarán más adelante.</strong>':
+ end>b*6?reward(end-1):''}
+ ${b<section?'<button class="btn secondary" data-leg="'+section+'">Volver a mi viaje</button>':land?'':'<button id="sail">Ir al siguiente reto ↓</button>'}
+ </div>`;
+ return `<section class="atlas leg-${b}" aria-label="Las Tres Olas"><section class="zone">${header}
+ ${land?'':`<div class="sea" data-done="${end-b*6}"><canvas class="route" width="600" aria-hidden="true"></canvas>
+ ${checkpointThemes(cp).map((t,k)=>{
+    const r=resultFor(t.id),open=themeUnlocked(t.id),j=b*6+k,won=j<end;
+    const pos=[50,24,36,68,76,45][k];
+    return `<button class="isle ${open?won?'won':'ready':'sealed'}" style="left:${b%2?100-pos:pos}%;top:${k*202}px" data-topic="${t.id}" aria-label="Nivel ${j+1}. ${escapeHTML(t.name)}. ${escapeHTML(story[j].item)}. ${open?r.stars+' estrellas':'Bloqueado'}">
+     <span class="land">${art(won?symbols[j]:open?'boat':'lock',j)}<b>${j+1}</b><i class="padlock"></i></span>
+     <span class="isle-label">${escapeHTML(t.name.replace(" · Parte "," · "))}<small>${escapeHTML(story[j].item)}</small>${starRow(r.stars)}</span></button>`;
    }).join("")}
    <button class="treasure ${passed?'won':ready?'ready':'sealed'}" style="left:50%;top:1212px" data-checkpoint="${cp.id}" ${ready?'':'disabled'}>
     <span class="land">${art("chest",passed)}<i class="padlock"></i></span>
-    <strong>${b===7?"Prueba final A1":"Prueba final · Zona "+(b+1)}</strong>
-    <small>${passed?"Cofre abierto":ready?"12 aciertos sin fallos":"Consigue 2 ★ en cada isla"}</small></button>
-   </div></section>`;
- }).join("")+'</section>'+(state.storageAvailable?'':'<p>No se puede guardar el progreso en este navegador.</p>');
+    <strong>${b===7?"Prueba final A1":"Prueba final · Tramo "+(b+1)}</strong>
+    <small>${passed?"Cofre abierto":ready?"12 aciertos sin fallos":"Consigue 2 ★ en cada nivel"}</small></button>
+   </div>`}</section></section>`+(state.storageAvailable?'':'<p>No se puede guardar el progreso en este navegador.</p>');
 }
 let mapWidth=0;
 window.addEventListener("resize",()=>{
@@ -334,19 +367,21 @@ window.addEventListener("resize",()=>{
  if(sea && sea.clientWidth!==mapWidth){mapWidth=sea.clientWidth;drawAtlas(root);}
 });
 function mountAtlas(){
- mapWidth=root.querySelector(".sea").clientWidth;
+ mapWidth=root.querySelector(".sea")?.clientWidth||0;
  drawAtlas(root);
  const target=destination;
  destination=null;
- const el=target?root.querySelector(target.selector):root.querySelector(".ready");
+ const el=target?.selector?root.querySelector(target.selector):null;
+ if(!el || (el.offsetTop===0 && target.unlock)) window.scrollTo(0,0);
  if(!el)return;
  if(target?.unlock){el.classList.add("unlock");el.closest(".zone").classList.add("arrive");}
- if(target || el.offsetTop>400 || !el.closest(".zone").matches(":first-child")){
+ if(el.offsetTop!==0 || !target.unlock){
   requestAnimationFrame(()=>el.scrollIntoView({block:"center",behavior:"instant"}));
  }
 }
 function returnToMap(selector,unlock=false){
- destination={selector,unlock};
+ const block=CHECKPOINTS.findIndex(c=>chestSelector(c.id)===selector||checkpointThemes(c).some(t=>islandSelector(t.id)===selector));
+ destination={selector,unlock,block:block<0?undefined:block};
  navigateTab("learn");
 }
 function islandSelector(id){return '[data-topic="'+id+'"]'}
@@ -366,13 +401,13 @@ function renderTopicIntro() {
         <button class="back-btn" id="backHome" aria-label="Volver">←</button>
         <div>
           <h1>🔒 ${theme.icon} ${escapeHTML(theme.name)}</h1>
-          <p>Esta isla todavía está bloqueada.</p>
+          <p>Este nivel todavía está bloqueado.</p>
         </div>
       </section>
 
       <div class="review-card locked-topic-card">
         <h2>Puedes mirar el vocabulario</h2>
-        <p class="muted small">${themeIndex(theme.id)%6===0?"Abre el cofre de la zona anterior.":"Consigue al menos 2 estrellas en la isla anterior."}</p>
+        <p class="muted small">${themeIndex(theme.id)%6===0?"Abre el cofre de el tramo anterior.":"Consigue al menos 2 estrellas en el nivel anterior."}</p>
       </div>
 
       <div class="vocab-list">
@@ -400,6 +435,9 @@ function renderTopicIntro() {
     </section>
 
     <div class="review-card">
+      <small>NIVEL ${themeIndex(theme.id)+1} · ${best.stars>=2?"CONSEGUIDO":"OBJETIVO"}</small>
+      ${story[themeIndex(theme.id)].scene?chapter(themeIndex(theme.id)):''}
+      ${reward(themeIndex(theme.id))}
       <h2>${mastered} de ${words.length} dominadas</h2>${starRow(best.stars)} ${best.score!=null?"Mejor nota · "+best.score+"/10":""}<p>Con 2 estrellas desbloqueas el siguiente paso.</p>
       <p class="muted small">Tienes ${photos} fotos personales asociadas a este tema.</p>
       <div class="master-bar"><div style="width:${topicProgress(theme.id)}%"></div></div>
@@ -579,8 +617,9 @@ function renderLearningSession() {
           ${starRow(r.stars)}
           <h2>${r.score.toFixed(1).replace(".",",")} / 10</h2>
           <p>${words.length-r.missing} de ${words.length} escritas correctamente · ${[...session.errors.values()].reduce((a,b)=>a+b,0)} fallos</p>
-          <p>${r.stars>=2?"¡Isla conquistada!":session.prior.stars>=2?"Conservas tus estrellas anteriores.":"Necesitas 2 estrellas para avanzar."}</p>
-          ${pending?'<p>'+pending+' pendientes para Repasar.</p>':''}
+          <p>${r.stars>=2?"¡Nivel superado!":session.prior.stars>=2?"Conservas tus estrellas anteriores.":"Necesitas 2 estrellas para avanzar."}</p>
+          ${r.stars>=2?reward(themeIndex(session.topicId)):''}
+          ${pending?'<p>' +pending+' pendientes para Repasar.</p>':''}
           ${r.stars<3?'<button class="btn secondary" id="replay">Mejorar mi nota</button>':''}
           <button class="btn primary" id="finishTopic">Volver al camino</button>
         </div>
@@ -1036,8 +1075,9 @@ function renderCheckpointSession() {
         <div class="checkpoint-result passed">
           <div class="loot">${art("chest",true)}</div>
           <h2>¡Prueba perfecta!</h2>
-          <p>${checkpoint.after===THEMES.length?"¡Has conquistado el A1!":"Zona desbloqueada · "+zoneNames[checkpoint.after/6]}</p>
-          <button class="btn primary" id="exitCheckpoint">Continuar</button>
+          <p>${checkpoint.after===THEMES.length?"¡Has llegado a tierra! A2 desbloqueado.":"Tramo desbloqueado · "+zoneNames[checkpoint.after/6]}</p>
+          ${checkpoint.after===48?'<p>La arena te araña las rodillas. Te echas a reír. Hacía semanas que nada se quedaba quieto bajo tus pies.</p>':''}
+          <button class="btn primary" id="exitCheckpoint">${checkpoint.after===48?"Entrar en el valle":"Continuar"}</button>
         </div>
       </section>
     `;
@@ -1372,6 +1412,13 @@ function navigateTab(tab) {
 }
 
 function bind() {
+  document.querySelectorAll("[data-leg]").forEach(button=>button.addEventListener("click",()=>{
+    destination={block:Number(button.dataset.leg)};
+    render();
+  }));
+  document.querySelector("#sail")?.addEventListener("click",()=>{
+    root.querySelector(".ready")?.scrollIntoView({block:"center"});
+  });
   document.querySelector("#openAccount")?.addEventListener("click",()=>{state.screen="account";render();});
   bindAccount();
   document.querySelectorAll("[data-topic]").forEach(button => {
@@ -1447,7 +1494,8 @@ function bind() {
   document.querySelector("#retryCheckpoint")?.addEventListener("click", () => startCheckpoint(state.session.checkpointId));
   document.querySelector("#exitCheckpoint")?.addEventListener("click",()=>{
     const s=state.session,cp=checkpointById(s.checkpointId),next=THEMES[cp.after];
-    if(s.newZone&&next)returnToMap(islandSelector(next.id),true);
+    if(cp.after===48)navigateTab("learn");
+    else if(s.newZone&&next)returnToMap(islandSelector(next.id),true);
     else returnToMap(chestSelector(cp.id));
   });
 }

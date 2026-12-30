@@ -20,16 +20,54 @@ function paint(c){
   box(25,55,110,11,4,dark);box(26,56,108,7,3,gold);box(28,56,104,3,1,light);
   box(65,49,30,31,7,dark);box(68,51,24,25,5,light);oval(80,61,5,5,dark);poly(dark,80,61,76,71,84,71);return;
  }
- const n=+c.dataset.art;
- oval(80,87,64,23,"#b07644");oval(80,82,65,23,"#f7be59");oval(80,78,65,23,"#ffe7a1");
- oval(80,74,55,20,"#3d9b60");oval(80,70,55,19,["#88d742","#78d68b","#a6d745"][n%3]);
- const pine=(x,y,h)=>{box(x-3,y-17,6,19,2,dark);for(let i=0;i<3;i++){let a=h*(.34-.055*i),b=y-5-i*h*.22;poly(i===0?"#146c62":i===1?"#129067":"#30b676",x-a,b,x,b-h*.57,x+a,b)}};
- const palm=(x,y,d)=>{poly("#99522a",x-5,y,x+d-3,y-42,x+d+3,y-42,x+5,y);for(let i=0;i<4;i++){let k=i%2?-1:1,b=i<2?0:12;poly(i<2?"#137a53":"#19ad63",x+d,y-40,x+d+k*10,y-56+b,x+d+k*21,y-54+b,x+d+k*28,y-42+b,x+d+k*16,y-46+b)}oval(x+d,y-40,4,4,dark)};
- if(n%3===0){palm(48,72,6);palm(113,69,-4)}
- if(n%3===1){poly("#46779b",32,68,67,13,99,70);poly("#7198b6",67,13,63,69,99,70);poly("white",54,33,67,13,81,37,69,31,63,38);pine(110,75,55);pine(43,71,31)}
- if(n%3===2){pine(48,72,51);box(91,40,27,34,2,"#fff3c9");box(91,50,27,9,0,"#ec6045");box(89,29,31,13,3,"#234968");box(95,31,19,8,2,light);poly("#e95039",84,30,104,13,124,30);box(101,63,7,11,3,"#314963")}
- for(let x of [34,42,115,123]){oval(x,80-x%7,5,4,"#348655");oval(x-1,77-x%7,4,3,"#91dd32")}
- if(n%3===0){box(78,12,4,54,2,"#844025");poly("#ff5f41",82,12,107,18,82,28)}
+ const n=Number(c.dataset.open),kind=c.dataset.art;
+ if(kind!=="boat"){
+  const lock=kind==="lock";
+  oval(80,65,46,46,lock?"#557c94":dark);
+  oval(80,61,45,45,"white");
+  oval(80,61,41,41,lock?"#b6d2d9":gold);
+  oval(80,61,34,34,lock?"#dcebf1":light);
+  if(!lock){
+   g.font="42px sans-serif";g.textAlign="center";g.textBaseline="middle";
+   g.fillText(kind,80,62);
+  }
+  return;
+ }
+ if(!n){
+  oval(80,76,45,20,"#fff");oval(80,76,40,16,"#1eb9bb");
+  oval(80,76,32,12,"#eaffff");
+  box(73,44,13,38,6,"#995334");box(69,32,22,28,10,"#ffc681");
+  for(let i=0;i<4;i++)box(69+i*6,20+Math.abs(i-1)*3,5,21,3,"#ffc681");
+  box(63,41,11,8,4,"#ffc681");
+  return;
+ }
+ const mast=n>=21&&(n<36||n>=41);
+ if(mast)box(76,8,6,79,3,dark);
+ if(n>=23&&mast){
+  poly("#fbf6d2",85,10,n>=42?121:144,64,85,59);
+  poly("#f6ac40",85,48,n>=42?121:144,64,85,59);
+  poly("#ed6740",78,6,51,13,78,19);
+ }
+ if(n>=5)for(const x of [39,98]){
+  box(x,62,23,36,9,dark);box(x+2,63,19,31,8,"#e39b43");
+  for(const y of [68,87])box(x,y,23,5,2,"#3d5267");
+ }
+ for(let i=0;i<(n>=3?2:1);i++){
+  const y=76+i*11;
+  box(21,y,119,13,4,dark);box(23,y+1,115,8,3,"#e69237");box(24,y+1,110,3,1,"#ffcf6a");
+ }
+ if(n>=2)for(let x of [36,41,114,119])box(x,74,4,n>=3?26:16,2,"#ffeab1");
+ if(n>=6){
+  poly(dark,9,65,150,65,124,99,37,99);
+  poly("#bc612b",19,68,141,68,123,91,38,91);
+  box(9,63,141,7,3,"#ffc35c");box(26,78,108,4,2,"#813e22");
+ }
+ if(n>=7){poly(dark,80,58,86,62,36,105,30,99);poly("#ffad36",57,77,65,85,36,110,22,101)}
+ if(n>=18){
+  oval(40,54,18,10,"white");oval(51,44,9,10,"white");oval(54,42,2,2,dark);
+  poly(gold,58,43,69,47,58,49);poly("#7ea6c7",14,44,44,51,37,60);
+ }
+ if(n>=31){box(102,50,12,17,3,dark);box(104,53,8,10,2,light)}
 }
 export function drawAtlas(root){
  root.querySelectorAll("canvas[data-art]").forEach(paint);

@@ -1,10 +1,12 @@
-const CACHE = "flshd-v19";
+const CACHE = "flshd-v20";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./manifest.webmanifest",
   "./src/app.js",
+  "./src/story.js",
+  ...Array.from({length:9},(_,i)=>`./voyage/scene${i}.webp`),
   "./src/photos.js",
   "./src/atlas.js",
   "./src/phrases.js",
