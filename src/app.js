@@ -5,7 +5,7 @@ import {drawAtlas} from "./atlas.js?v=22";
 import {phraseFor} from "./phrases.js";
 import { CURRENT_LEVEL, THEMES, WORDS, byTheme, themeById, wordById } from "./data.js";
 import {
-  seedWords,
+  saveAttempt, getAttempts, seedWords,
   defaultProgress,
   getAllProgress,
   getAllImages,
@@ -15,8 +15,8 @@ import {
   setMeta,
   configureLocalAccount,
   importGuestData
-} from "./db.js";
-import { cloudConfigured, cloudReady, initializeCloud, signIn, signUp, signOut, synchronize, queueCloudSync } from "./cloud.js";
+} from "./db.js?v=23";
+import { cloudConfigured, cloudReady, initializeCloud, signIn, signUp, resendSignup, signOut, synchronize, queueCloudSync } from "./cloud.js?v=23";
 import {
   dateOnly, addDaysISO,
   errorsInLastDays,
@@ -40,6 +40,7 @@ const state = {
   images: new Map(),
   storageAvailable: true,
   session: null,
+  attempts: [],
   checkpoints: {},
   account: null,
   cloudStatus: "local",
@@ -517,12 +518,27 @@ function grade(s){
  const stars=missing>n/2?0:missing>n/4?1:missing||s.unrecognized.size?2:3;
  return {stars,score:Math.max(0,Math.floor(100*(n-penalty)/n+1e-8)/10),missing};
 }
+async function logResult(s){
+ if(s.logged)return;
+ s.logged=true;
+ const test=Boolean(s.checkpointId),passed=test?s.result==="passed":s.result.stars>=2;
+ const row={
+  attempt_id:crypto.randomUUID(),stage:CURRENT_LEVEL,activity:test?"checkpoint":"lesson",
+  activity_id:String(test?s.checkpointId:s.topicId),completed_at:new Date().toISOString(),
+  score:test?(passed?10:Math.floor(s.index*100/s.queue.length)/10):s.result.score,
+  stars:test?null:s.result.stars,passed,
+  mistakes:test?(passed?0:1):[...s.errors.values()].reduce((a,b)=>a+b,0)
+ };
+ state.attempts=[row,...state.attempts].slice(0,50);
+ try{await saveAttempt(row)}catch{state.storageAvailable=false}
+}
 async function finishIsland(s){
  const r=s.result=grade(s),best=s.prior;
  const first=topicWords(s.topicId)[0];
  const p=progressFor(first.id);
  const improved=r.stars>best.stars || (r.stars===best.stars&&r.score>(best.score??-1));
  await persist({...p,islandBest:improved?r:best,islandLast:r});
+ await logResult(s);
 }
 function stageMarkup(activePhase) {
   return `
@@ -1161,6 +1177,7 @@ async function checkpointChoiceResult(value) {
   if (value !== session.correctChoice) {
     session.result = "failed";
     session.failedWordId = word.id;
+    void logResult(session);
     session.feedback = null;
     render();
     return;
@@ -1182,6 +1199,7 @@ async function checkpointTypingResult() {
   if (normalizeAnswer(input.value) !== normalizeAnswer(word.german)) {
     session.result = "failed";
     session.failedWordId = word.id;
+    void logResult(session);
     render();
     return;
   }
@@ -1208,6 +1226,7 @@ async function continueCheckpoint() {
     session.newZone=!checkpointPassed(session.checkpointId);
     state.checkpoints[session.checkpointId] = true;
     session.result = "passed";
+    void logResult(session);
     try {
       await setMeta("checkpoints-v3", state.checkpoints);
     } catch (error) {
@@ -1385,6 +1404,15 @@ function renderProgressPage() {
       <div class="master-bar"><div style="width:${percent}%"></div></div>
     </div>
 
+    <div class="stats-card">
+      <h2>Últimos intentos</h2>
+      ${state.attempts.length?state.attempts.slice(0,10).map(a=>{
+        const title=a.activity==="checkpoint"?checkpointById(a.activity_id)?.title:themeById(a.activity_id)?.name;
+        return `<div class="topic-stat"><div class="grow"><b>${escapeHTML(title||a.activity_id)}</b>
+        <div class="muted small">${new Date(a.completed_at).toLocaleString("es-ES",{dateStyle:"short",timeStyle:"short"})} · ${Number(a.mistakes)} errores</div></div>
+        <div><b>${Number(a.score).toFixed(1).replace(".",",")}/10</b>${a.stars==null?(a.passed?" · Superada":" · Pendiente"):starRow(Number(a.stars))}</div></div>`;
+      }).join(""):"<p>Al terminar un nivel o una prueba aparecerá aquí tu resultado.</p>"}
+    </div>
     <div class="stats-card">
       <h2>Por tema</h2>
       ${THEMES.map(theme => {
@@ -1673,17 +1701,36 @@ function cloudStatusText() {
   if(!cloudConfigured) return "Base de datos local · Supabase pendiente de configurar";
   if(!cloudReady()) return "No se pudo conectar con Supabase";
   if(!state.account) return "Modo invitado · datos en este navegador";
-  return ({syncing:"Sincronizando…",synced:"Cambios enviados a la nube",pending:"Cambios pendientes de sincronizar",local:"Datos locales"})[state.cloudStatus] || "Datos locales";
+  return ({syncing:"Sincronizando…",synced:"Cambios enviados a la nube",history:"Historial pendiente · progreso sincronizado",pending:"Cambios pendientes de sincronizar",local:"Datos locales"})[state.cloudStatus] || "Datos locales";
 }
 function reportCloud(status,error) {
   state.cloudStatus=status;
-  state.cloudError=error ? "No se ha podido sincronizar. Tus cambios guardados localmente se conservan para reintentar." : "";
+  state.cloudError=status==="history" ? (["PGRST205","42P01"].includes(error?.code)?"Falta instalar la tabla de historial en Supabase. Los intentos se conservan en este dispositivo.":"Los intentos siguen guardados en este dispositivo. Reintenta la sincronización.") : error ? "No se ha podido sincronizar. Tus cambios guardados localmente se conservan para reintentar." : "";
   const badge=document.querySelector("#cloudIndicator");
   if(badge) badge.textContent=state.account?(status==="synced"?"✓":status==="pending"?"!":"…"):"";
   const line=document.querySelector("#cloudStatus");
   if(line) line.textContent=cloudStatusText();
   const detail=document.querySelector("#cloudError");
   if(detail) detail.textContent=state.cloudError;
+}
+function accountError(error){
+ const messages={
+  signup_disabled:"Este proyecto no admite nuevas cuentas. Hay que activar los registros en Supabase Auth.",
+  email_provider_disabled:"El acceso por correo está desactivado en Supabase Auth.",
+  email_not_confirmed:"Falta confirmar tu correo. Revisa también la carpeta de spam.",
+  invalid_credentials:"Comprueba tu correo y contraseña. Si acabas de registrarte, confirma el correo.",
+  weak_password:"Usa una contraseña más larga y combina mayúsculas, minúsculas, números y símbolos.",
+  email_address_invalid:"Revisa la dirección de correo.",
+  over_email_send_rate_limit:"Se ha alcanzado el límite de correos. Espera antes de solicitar otro.",
+  over_request_rate_limit:"Demasiados intentos. Espera unos minutos antes de volver a probar.",
+  user_already_exists:"Prueba a iniciar sesión o a solicitar la confirmación del correo."
+ };
+ if(messages[error?.code])return messages[error.code];
+ if(error?.status===429)return messages.over_request_rate_limit;
+ if(error?.status===0||error?.name==="AuthRetryableFetchError"||/fetch|network|load failed/i.test(error?.message||""))
+  return "No se puede contactar con Supabase. Comprueba tu conexión. Si el proyecto está pausado, su administrador debe reactivarlo.";
+ if(error?.status>=500)return "Supabase no ha completado la operación. Reinténtalo más tarde.";
+ return "No se pudo completar la operación. Revisa los datos y la configuración del proyecto.";
 }
 function renderAccount(){
   const user=state.account;
@@ -1709,6 +1756,7 @@ function renderAccount(){
           <label>Contraseña<input name="password" type="password" autocomplete="off" minlength="6" required></label>
           <button type="submit" class="btn primary">Iniciar sesión</button>
           <button type="button" id="signUp" class="btn secondary">Crear cuenta</button>
+          <button type="button" class="btn secondary" id="resendSignup">Reenviar confirmación</button>
         </form>
         <p class="small muted">Puedes seguir como invitado. Al crear una cuenta podrás importar tus datos locales desde este navegador.</p>
       `}
@@ -1717,6 +1765,7 @@ function renderAccount(){
 }
 async function loadLocalState(){
   const [progress, images, checkpoints]=await Promise.all([getAllProgress(),getAllImages(),getMeta("checkpoints-v3",{})]);
+  state.attempts=(await getAttempts()).slice(0,50);
   state.progress=progress;
   state.images=images;
   state.checkpoints={...(checkpoints||{})};
@@ -1739,18 +1788,22 @@ function bindAccount(){
     controls.forEach(el=>el.disabled=true);
     if(message)message.textContent="Procesando…";
     try{const result=await fn();if(message)message.textContent=result||"";}
-    catch(error){if(message)message.textContent="No se pudo completar: "+(error?.message||"Revisa la conexión e inténtalo de nuevo.");}
+    catch(error){if(message)message.textContent=accountError(error);}
     finally{state.accountBusy=false;controls.forEach(el=>el.disabled=false);}
   }
   const credentials=()=>({email:form.elements.email.value.trim(),password:form.elements.password.value});
   form?.addEventListener("submit",event=>{event.preventDefault();const c=credentials();run(()=>signIn(c.email,c.password));});
+  document.querySelector("#resendSignup")?.addEventListener("click",()=>{
+    if(!form.elements.email.reportValidity())return;
+    run(async()=>{await resendSignup(form.elements.email.value.trim());return "Si hay una cuenta pendiente, recibirás un enlace de confirmación.";});
+  });
   document.querySelector("#signUp")?.addEventListener("click",()=>{
     if(!form.reportValidity())return;const c=credentials();
-    run(async()=>{const immediate=await signUp(c.email,c.password);return immediate?"Cuenta creada.":"Revisa tu correo para confirmar la cuenta y después inicia sesión.";});
+    run(async()=>{const immediate=await signUp(c.email,c.password);form.elements.password.value="";return immediate?"Cuenta creada.":"Revisa tu correo y la carpeta de spam. Abre el enlace y después inicia sesión. Si ya tenías cuenta, prueba a entrar directamente.";});
   });
   document.querySelector("#retryCloud")?.addEventListener("click",()=>location.reload());
   document.querySelector("#syncAccount")?.addEventListener("click",()=>run(async()=>{
-    await synchronize(true);await loadLocalState();return "Sincronización completada.";
+    const ok=await synchronize(true);await loadLocalState();return ok?"Sincronización completada.":"El historial aún está pendiente.";
   }));
   document.querySelector("#signOut")?.addEventListener("click",()=>run(()=>signOut()));
   document.querySelector("#importGuest")?.addEventListener("click",()=>{
@@ -1759,7 +1812,8 @@ function bindAccount(){
       await synchronize(true);
       const count=await importGuestData(new Set(WORDS.map(w=>w.id)), async dataUrl => compressImage(await (await fetch(dataUrl)).blob()));
       await loadLocalState();
-      await synchronize(true);await loadLocalState();
+      const ok=await synchronize(true);await loadLocalState();
+      if(!ok)return "Datos importados. Historial pendiente de sincronización.";
       return count+" registros locales importados y sincronizados.";
     });
   });

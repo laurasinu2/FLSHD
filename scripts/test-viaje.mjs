@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 globalThis.window={addEventListener(){}};
 globalThis.document={querySelectorAll:()=>[],querySelector:()=>({addEventListener(){}}),addEventListener(){}};
-const code=fs.readFileSync('src/app.js','utf8').replace(/^import .*cloud.js";/m,'').split('// Refresh memory colour')[0];
+const code=fs.readFileSync('src/app.js','utf8').replace(/^import .*cloud.js.*";/m,'').split('// Refresh memory colour')[0];
 const tmp='src/.test-'+process.pid+'.mjs';
 try {
  fs.writeFileSync(tmp,code+'\nexport {state,story,THEMES,CHECKPOINTS,voyage,renderHome,topicWords,checkpointAvailable,themeUnlocked,renderTopicIntro,drawAtlas};');

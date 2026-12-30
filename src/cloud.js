@@ -1,5 +1,5 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase-config.js";
-import { pendingCloudRows, acknowledgeCloudRow, applyCloudRow } from "./db.js";
+import { getAttempts, mergeAttempts, pendingCloudRows, acknowledgeCloudRow, applyCloudRow } from "./db.js?v=23";
 
 const SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 export const cloudConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
@@ -106,7 +106,7 @@ export async function signOut() {
   if(!client) return;
   // Try to save changes, but never trap a user in a session on a shared device.
   clearTimeout(timer);
-  try { await synchronize(false); }
+  try { if(await synchronize(false)===false)throw new Error("Historial pendiente"); }
   catch {
     if(!window.confirm("Hay cambios pendientes de sincronizar. Se conservarán en este navegador para tu próximo inicio de sesión. ¿Cerrar sesión igualmente?")) return;
   }
@@ -142,7 +142,8 @@ export function synchronize(download=true) {
     try{
       await push();
       if(download) await pull();
-      report("synced");
+      try { await syncHistory(download); } catch(error){report("history",error);return false;}
+      report("synced");return true;
     }catch(error){
       report("pending",error);
       throw error;
@@ -159,3 +160,27 @@ export function queueCloudSync() {
   timer=setTimeout(()=>synchronize(false).catch(()=>{}),700);
 }
 window.addEventListener("online",()=>synchronize(false).catch(()=>{}));
+
+
+export async function resendSignup(email){
+ const {error}=await client.auth.resend({type:"signup",email,options:{emailRedirectTo:new URL("./",location.href).href}});
+ if(error)throw error;
+}
+
+async function syncHistory(download){
+ const owner=activeUser.id;
+ const pending=await getAttempts(true);
+ for(let i=0;i<pending.length;i+=100){
+  const batch=pending.slice(i,i+100);
+  const {error}=await client.from("flshd_attempts").upsert(batch.map(row=>({...row,user_id:owner})),
+   {onConflict:"user_id,attempt_id",ignoreDuplicates:true});
+  if(error)throw error;
+  await mergeAttempts(batch);
+ }
+ if(!download)return;
+ const {data,error}=await client.from("flshd_attempts")
+   .select("attempt_id,stage,activity,activity_id,completed_at,score,stars,mistakes,passed")
+   .eq("user_id",owner).order("completed_at",{ascending:false}).order("attempt_id",{ascending:false}).limit(50);
+ if(error)throw error;
+ await mergeAttempts(data||[]);
+}

@@ -276,6 +276,14 @@ export async function importGuestData(validIds, resizePhoto) {
     for(const [kind,name] of [["progress","progress"],["image","images"],["checkpoints","meta"]]){
       const rows=await rowsFrom(guest,name);
       for(let row of rows){
+        if(kind==="checkpoints" && row.key.startsWith("attempt:")){
+          const tx=target.transaction("meta","readwrite"),done=txDone(tx),store=tx.objectStore("meta");
+          if(!await requestResult(store.get(row.key))){
+            store.put({...row,_pending:true});count++;
+          }
+          await done;
+          continue;
+        }
         if(kind==="checkpoints" ? row.key!=="checkpoints-v3" : !validIds.has(row.wordId)) continue;
         if(kind==="image" && row.dataUrl?.length>430000) {
           row={...row,dataUrl:await resizePhoto(row.dataUrl)};
@@ -297,3 +305,22 @@ export async function importGuestData(validIds, resizePhoto) {
   } finally {guest.close();}
 }
 
+
+// Append-only history uses the same account-specific IndexedDB namespace.
+export async function saveAttempt(value){
+ const db=await openDatabase(),tx=db.transaction("meta","readwrite");
+ tx.objectStore("meta").put({key:"attempt:"+value.attempt_id,value,_pending:Boolean(accountId)});
+ await txDone(tx);
+ if(accountId)notifyChange();
+}
+export async function getAttempts(pending=false){
+ const rows=await rowsFrom(await openDatabase(),"meta");
+ return rows.filter(r=>r.key.startsWith("attempt:")&&(!pending||r._pending))
+   .map(r=>r.value).sort((a,b)=>Date.parse(b.completed_at)-Date.parse(a.completed_at));
+}
+export async function mergeAttempts(values){
+ if(!values.length)return;
+ const db=await openDatabase(),tx=db.transaction("meta","readwrite");
+ for(const value of values)tx.objectStore("meta").put({key:"attempt:"+value.attempt_id,value,_pending:false});
+ await txDone(tx);
+}
