@@ -1,4 +1,4 @@
-const CACHE = "flshd-v15";
+const CACHE = "flshd-v16";
 const ASSETS = [
   "./",
   "./index.html",
