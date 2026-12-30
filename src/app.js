@@ -316,18 +316,24 @@ function renderHome(){
    ${group.map((t,k)=>{
     const r=resultFor(t.id),open=themeUnlocked(t.id),won=r.stars>=2;
     const pos=[49,24,36,68,76,45][k],num=b*6+k+1;
-    return `<button class="isle ${open?won?'won':'ready':'sealed'}" style="left:${b%2?100-pos:pos}%;top:${k*167}px" data-topic="${t.id}" aria-label="Isla ${num}. ${escapeHTML(t.name)}. ${open?r.stars+' estrellas':'Bloqueada'}">
+    return `<button class="isle ${open?won?'won':'ready':'sealed'}" style="left:${b%2?100-pos:pos}%;top:${k*202}px" data-topic="${t.id}" aria-label="Isla ${num}. ${escapeHTML(t.name)}. ${open?r.stars+' estrellas':'Bloqueada'}">
      <span class="land">${art(k+b)}<b>${num}</b><i class="padlock"></i></span>
      <span class="isle-label">${escapeHTML(t.name.replace(" · Parte "," · "))}${starRow(r.stars)}</span></button>`;
    }).join("")}
-   <button class="treasure ${passed?'won':ready?'ready':'sealed'}" style="left:50%;top:1002px" data-checkpoint="${cp.id}" ${ready?'':'disabled'}>
+   <button class="treasure ${passed?'won':ready?'ready':'sealed'}" style="left:50%;top:1212px" data-checkpoint="${cp.id}" ${ready?'':'disabled'}>
     <span class="land">${art("chest",passed)}<i class="padlock"></i></span>
     <strong>${b===7?"Prueba final A1":"Prueba final · Zona "+(b+1)}</strong>
     <small>${passed?"Cofre abierto":ready?"12 aciertos sin fallos":"Consigue 2 ★ en cada isla"}</small></button>
    </div></section>`;
  }).join("")+'</section>'+(state.storageAvailable?'':'<p>No se puede guardar el progreso en este navegador.</p>');
 }
+let mapWidth=0;
+window.addEventListener("resize",()=>{
+ const sea=root.querySelector(".sea");
+ if(sea && sea.clientWidth!==mapWidth){mapWidth=sea.clientWidth;drawAtlas(root);}
+});
 function mountAtlas(){
+ mapWidth=root.querySelector(".sea").clientWidth;
  drawAtlas(root);
  const target=destination;
  destination=null;

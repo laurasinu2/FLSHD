@@ -1,6 +1,6 @@
 // Artwork uses a 160 x 120 logical canvas, scaled for high-density displays.
 function paint(c){
- const g=c.getContext("2d");g.scale(2,2);
+ const g=c.getContext("2d");g.resetTransform();g.clearRect(0,0,c.width,c.height);g.scale(2,2);
  const oval=(x,y,w,h,color)=>{g.fillStyle=color;g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);g.fill()};
  const box=(x,y,w,h,r,color)=>{g.fillStyle=color;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
  const poly=(color,...pts)=>{g.fillStyle=color;g.beginPath();for(let i=0;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);g.closePath();g.fill()};
@@ -35,13 +35,23 @@ export function drawAtlas(root){
  root.querySelectorAll("canvas[data-art]").forEach(paint);
  for(const zone of root.querySelectorAll(".sea")){
    const route=zone.querySelector("canvas.route"),g=route.getContext("2d");
-   const points=[...zone.querySelectorAll(".isle,.treasure")].map(b=>[parseFloat(b.style.left)*6,b.offsetTop+69]);
-   route.height=zone.offsetHeight;
+   const width=zone.clientWidth;
+   const points=[...zone.querySelectorAll(".isle,.treasure")].map(b=>[parseFloat(b.style.left)*width/100,b.offsetTop+69]);
+   route.width=width*2;
+   route.height=zone.offsetHeight*2;
+   g.scale(2,2);
    for(let i=1;i<points.length;i++){
     const [x,y]=points[i-1],[u,v]=points[i];
-    for(let k=1;k<13;k++){
-      const t=k/13;
-      g.beginPath();g.arc(x+(u-x)*t,y+(v-y)*t*t*(3-2*t),3.4,0,Math.PI*2);
+    const dir=u>x?1:-1;
+    const edge=Math.max(15,Math.min(width-15,x+dir*Math.min(width*.39,177)));
+    let lastX=x,lastY=y;
+    for(let k=1;k<=140;k++){
+      const t=k/140,a=1-t;
+      const px=x*a*a*a+3*a*a*t*edge+3*a*t*t*edge+u*t*t*t;
+      const py=y+(v-y)*t*t*(3-2*t);
+      if(Math.hypot(px-lastX,py-lastY)<13)continue;
+      lastX=px;lastY=py;
+      g.beginPath();g.arc(px,py,3.2,0,Math.PI*2);
       g.fillStyle=i<=+zone.dataset.done?"#ffaf17":"#fff";g.fill();
     }
    }
