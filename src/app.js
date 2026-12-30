@@ -1,3 +1,5 @@
+import {drawAtlas} from "./atlas.js";
+import {phraseFor} from "./phrases.js";
 import { CURRENT_LEVEL, THEMES, WORDS, byTheme, themeById, wordById } from "./data.js";
 import {
   seedWords,
@@ -85,19 +87,32 @@ function blockIndexForTheme(themeId) {
   return Math.floor(themeIndex(themeId) / 6);
 }
 
-function themeUnlocked(themeId) {
-  const block = blockIndexForTheme(themeId);
-  if (block === 0) return true;
-  return checkpointPassed(`checkpoint-${block}`);
-}
 
+function resultFor(id){
+ const words=topicWords(id);
+ const saved=progressFor(words[0].id).islandBest;
+ if(saved)return saved;
+ const complete=words.every(w=>progressFor(w.id).mastered);
+ return {stars:complete?3:0,score:null};
+}
+function starRow(stars){
+ return '<span class="stars" aria-label="'+stars+' de 3 estrellas">'+[1,2,3].map(n=>'<i class="'+(n<=stars?'gold':'')+'">★</i>').join('')+'</span>';
+}
+function themeUnlocked(id){
+ const i=themeIndex(id);
+ if(i<0)return false;
+ const block=Math.floor(i/6);
+ if(checkpointPassed("checkpoint-"+(block+1)))return true;
+ if(block && !checkpointPassed("checkpoint-"+block))return false;
+ return i%6===0 || resultFor(THEMES[i-1].id).stars>=2;
+}
 function checkpointThemes(checkpoint) {
   const start = checkpoint.after - 6;
   return THEMES.slice(start, checkpoint.after);
 }
 
 function checkpointAvailable(checkpoint) {
-  return Boolean(checkpoint);
+  return !!checkpoint && (checkpointPassed(checkpoint.id) || checkpointThemes(checkpoint).every(t=>themeUnlocked(t.id)&&resultFor(t.id).stars>=2));
 }
 function fullGerman(word) {
   return `${word.article ? word.article + " " : ""}${word.german}`;
@@ -183,6 +198,8 @@ function learned(p){
 
 function levelProgressMarkup() {
   const level=summarizeLevel(THEMES,WORDS,state.progress,CURRENT_LEVEL);
+  level.completed=THEMES.filter(t=>t.level===CURRENT_LEVEL&&resultFor(t.id).stars>=2).length;
+  level.percent=Math.floor(100*level.completed/level.total);
   const label={empty:"Aún sin palabras aprendidas",fresh:"Memoria fresca",aging:"Conviene repasar",urgent:"Repaso urgente"}[level.tone];
   return `
     <section class="level-progress ${level.tone}" aria-label="Progreso del nivel ${escapeHTML(level.level)}">
@@ -277,78 +294,61 @@ function render() {
   const header=isActivityScreen() ? "" : showLevel
     ? `<div class="learning-header">${renderTopbar()}<div id="levelProgressSlot">${levelProgressMarkup()}</div></div>`
     : renderTopbar();
+  clearTip();
   root.innerHTML = header + content;
+  if(showLevel)mountAtlas();else if(root.querySelector(".loot"))drawAtlas(root);
   layoutActivity();
   bind();
 }
 
-function renderHome() {
-  const nodes = [];
-  THEMES.forEach((theme, index) => {
-    if (index % BLOCK_SIZE === 0) {
-      const blockNumber = Math.floor(index / BLOCK_SIZE) + 1;
-      nodes.push(`<div class="block-label"><span>Bloque ${blockNumber}</span><small>6 actividades</small></div>`);
-    }
 
-    const progress = topicProgress(theme.id);
-    const unlocked = themeUnlocked(theme.id);
-    const status = unlocked
-      ? (progress === 100 ? "✓ Completado" : progress > 0 ? "En progreso" : "Por descubrir")
-      : "🔒 Bloqueado";
-    const statusClass = !unlocked ? "locked" : progress === 100 ? "done" : progress > 0 ? "partial" : "";
-
-    nodes.push(`
-      <button class="topic-node ${index % 3 === 1 ? "middle-node" : "outer-node"}${unlocked ? "" : " locked"}" data-topic="${theme.id}"
-        aria-label="${escapeHTML(theme.name)}, ${unlocked ? progress + "% completado" : "bloqueado"}">
-        <span class="topic-index">${index + 1}</span>
-        <span class="progress-ring" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-          aria-valuenow="${progress}" style="--p:${progress};--tone:${theme.tone}">
-          <span class="ring-inner" aria-hidden="true">${theme.icon}</span>
-          ${unlocked ? "" : '<span class="lock-mark">🔒</span>'}
-        </span>
-        <strong>${escapeHTML(theme.name)}</strong>
-        <small>${progress}% aprendido</small>
-        <span class="topic-state ${statusClass}">${status}</span>
-      </button>
-    `);
-
-    const checkpoint = CHECKPOINTS.find(item => item.after === index + 1);
-    if (checkpoint) {
-      const passed = checkpointPassed(checkpoint.id);
-      nodes.push(`
-        <div class="checkpoint-row">
-          <span class="checkpoint-line"></span>
-          <button class="checkpoint-node ${passed ? "passed" : "available"}"
-            data-checkpoint="${checkpoint.id}" aria-label="${escapeHTML(checkpoint.title)}">
-            <span class="checkpoint-circle">${passed ? "✓" : checkpoint.icon}</span>
-            <strong>${escapeHTML(checkpoint.title)}</strong>
-            <small>${passed ? "Superada" : "Hazla cuando quieras"}</small>
-          </button>
-          <span class="checkpoint-line"></span>
-        </div>
-      `);
-    }
-  });
-
-  return `
-    <section class="home-heading">
-      <div>
-        <h1>Tu camino de alemán 🇩🇪</h1>
-        <p>Supera cada prueba perfecta para desbloquear el siguiente bloque.</p>
-      </div>
-    </section>
-
-    <section class="learning-path" aria-label="Temas y pruebas de nivel">
-      ${nodes.join("")}
-    </section>
-
-    ${state.storageAvailable ? "" : '<div class="home-note"><b>Aviso:</b> el navegador no está permitiendo guardar datos de forma permanente.</div>'}
-  `;
+const zoneNames=["Bahía de los saludos","Costa de los viajeros","Archipiélago del hogar","Mar de las palabras","Islas del encuentro","Bahía verde","Costa de los sueños","Puerto del alemán"];
+let destination=null;
+function art(name,open=false){
+ return '<canvas width="320" height="240" aria-hidden="true" data-art="'+name+'" data-open="'+open+'"></canvas>';
 }
+function renderHome(){
+ return '<section class="atlas" aria-label="Mapa de alemán A1">'+CHECKPOINTS.map((cp,b)=>{
+  const group=checkpointThemes(cp),passed=checkpointPassed(cp.id),ready=checkpointAvailable(cp);
+  const done=group.filter(t=>resultFor(t.id).stars>=2).length;
+  return `<section class="zone"><header><small>ZONA ${b+1} · ${done}/6 ISLAS</small><h2>${zoneNames[b]}</h2></header>
+   <div class="sea" data-done="${done}"><canvas class="route" width="600" aria-hidden="true"></canvas>
+   ${group.map((t,k)=>{
+    const r=resultFor(t.id),open=themeUnlocked(t.id),won=r.stars>=2;
+    const pos=[49,24,36,68,76,45][k],num=b*6+k+1;
+    return `<button class="isle ${open?won?'won':'ready':'sealed'}" style="left:${b%2?100-pos:pos}%;top:${k*167}px" data-topic="${t.id}" aria-label="Isla ${num}. ${escapeHTML(t.name)}. ${open?r.stars+' estrellas':'Bloqueada'}">
+     <span class="land">${art(k+b)}<b>${num}</b><i class="padlock"></i></span>
+     <span class="isle-label">${escapeHTML(t.name.replace(" · Parte "," · "))}${starRow(r.stars)}</span></button>`;
+   }).join("")}
+   <button class="treasure ${passed?'won':ready?'ready':'sealed'}" style="left:50%;top:1002px" data-checkpoint="${cp.id}" ${ready?'':'disabled'}>
+    <span class="land">${art("chest",passed)}<i class="padlock"></i></span>
+    <strong>${b===7?"Prueba final A1":"Prueba final · Zona "+(b+1)}</strong>
+    <small>${passed?"Cofre abierto":ready?"12 aciertos sin fallos":"Consigue 2 ★ en cada isla"}</small></button>
+   </div></section>`;
+ }).join("")+'</section>'+(state.storageAvailable?'':'<p>No se puede guardar el progreso en este navegador.</p>');
+}
+function mountAtlas(){
+ drawAtlas(root);
+ const target=destination;
+ destination=null;
+ const el=target?root.querySelector(target.selector):root.querySelector(".ready");
+ if(!el)return;
+ if(target?.unlock){el.classList.add("unlock");el.closest(".zone").classList.add("arrive");}
+ if(target || el.offsetTop>400 || !el.closest(".zone").matches(":first-child")){
+  requestAnimationFrame(()=>el.scrollIntoView({block:"center",behavior:"instant"}));
+ }
+}
+function returnToMap(selector,unlock=false){
+ destination={selector,unlock};
+ navigateTab("learn");
+}
+function islandSelector(id){return '[data-topic="'+id+'"]'}
+function chestSelector(id){return '[data-checkpoint="'+id+'"]'}
 function renderTopicIntro() {
   const theme = themeById(state.topicId);
   const words = topicWords(theme.id);
   const mastered = words.filter(word => progressFor(word.id).mastered).length;
+  const best=resultFor(theme.id);
   const available=words.some(w=>canStudy(progressFor(w.id)));
   const photos = words.filter(word => state.images.has(word.id)).length;
   const unlocked = themeUnlocked(theme.id);
@@ -359,13 +359,13 @@ function renderTopicIntro() {
         <button class="back-btn" id="backHome" aria-label="Volver">←</button>
         <div>
           <h1>🔒 ${theme.icon} ${escapeHTML(theme.name)}</h1>
-          <p>Este bloque todavía no está desbloqueado.</p>
+          <p>Esta isla todavía está bloqueada.</p>
         </div>
       </section>
 
       <div class="review-card locked-topic-card">
         <h2>Puedes mirar el vocabulario</h2>
-        <p class="muted small">Supera la prueba de nivel anterior para poder practicar este tema.</p>
+        <p class="muted small">${themeIndex(theme.id)%6===0?"Abre el cofre de la zona anterior.":"Consigue al menos 2 estrellas en la isla anterior."}</p>
       </div>
 
       <div class="vocab-list">
@@ -393,7 +393,7 @@ function renderTopicIntro() {
     </section>
 
     <div class="review-card">
-      <h2>${mastered} de ${words.length} dominadas</h2>
+      <h2>${mastered} de ${words.length} dominadas</h2>${starRow(best.stars)} ${best.score!=null?"Mejor nota · "+best.score+"/10":""}<p>Con 2 estrellas desbloqueas el siguiente paso.</p>
       <p class="muted small">Tienes ${photos} fotos personales asociadas a este tema.</p>
       <div class="master-bar"><div style="width:${topicProgress(theme.id)}%"></div></div>
     </div>
@@ -402,6 +402,7 @@ function renderTopicIntro() {
       <h2>${mastered===words.length ? "Tema dominado" : available ? "De cinco en cinco" : "Por hoy has terminado"}</h2>
       <p class="muted small">${mastered===words.length ? "Encontrarás las palabras en Repasar cuando toque." : available ? "Descubre cinco palabras y reconócelas en preguntas cortas. Mientras aprendes las siguientes, escribirás las anteriores. Al final habrá como máximo una ronda de refuerzo." : "Las que te costaron volverán mañana en Repasar."}</p>
       ${available ? '<button class="btn primary" id="startTopic">Empezar este tema</button>' : '<button class="btn primary" id="openReview">Ir a Repasar</button>'}
+      ${best.score!=null||mastered===words.length?'<button class="btn secondary" id="replay">Mejorar mi nota</button>':''}
     </div>
   `;
 }
@@ -410,11 +411,11 @@ function canStudy(p){
 }
 
 // Each word gets one task per skill. Insert delayed writing into the next batch.
-function lessonPlan(words){
+function lessonPlan(words,replay=false){
   const tasks=[];
   let previous=[];
-  const fresh=words.filter(w=>!progressFor(w.id).pendingWriting);
-  const due=words.filter(w=>progressFor(w.id).pendingWriting);
+  const fresh=replay?words:words.filter(w=>!progressFor(w.id).pendingWriting);
+  const due=replay?[]:words.filter(w=>progressFor(w.id).pendingWriting);
   for(let i=0;i<fresh.length;i+=5){
     const group=fresh.slice(i,i+5);
     const batch=i/5+1;
@@ -434,13 +435,42 @@ function lessonPlan(words){
   return tasks;
 }
 
-function startTopic(topicId) {
-  const tasks=lessonPlan(topicWords(topicId).filter(w=>canStudy(progressFor(w.id))));
-  state.session={type:"learning",topicId,tasks,index:0,phase:tasks[0]?.phase || "complete",misses:[],retry:false};
+
+function startTopic(topicId,replay=false){
+  if(!themeUnlocked(topicId))return;
+  state.topicId=topicId;
+  const words=topicWords(topicId);
+  const tasks=lessonPlan(replay?words:words.filter(w=>canStudy(progressFor(w.id))),replay);
+  if(!tasks.length)return;
+  state.session={type:"learning",topicId,tasks,index:0,phase:tasks[0].phase,misses:[],retry:false,replay,
+    prior:resultFor(topicId),errors:new Map(),unrecognized:new Set(),written:new Set()};
   state.screen="session";
   render();
 }
-
+function markError(kind){
+ const s=state.session,id=sessionWord().id;
+ s.errors.set(id,(s.errors.get(id)||0)+1);
+ if(kind==="choice")s.unrecognized.add(id);
+}
+function grade(s){
+ const words=topicWords(s.topicId);
+ let missing=0,penalty=0;
+ for(const w of words){
+   const ok=s.written.has(w.id)||(!s.replay&&progressFor(w.id).mastered);
+   if(!ok)missing++;
+   penalty+=ok?Math.min(.8,(s.errors.get(w.id)||0)*.35):1;
+ }
+ const n=words.length;
+ const stars=missing>n/2?0:missing>n/4?1:missing||s.unrecognized.size?2:3;
+ return {stars,score:Math.max(0,Math.floor(100*(n-penalty)/n+1e-8)/10),missing};
+}
+async function finishIsland(s){
+ const r=s.result=grade(s),best=s.prior;
+ const first=topicWords(s.topicId)[0];
+ const p=progressFor(first.id);
+ const improved=r.stars>best.stars || (r.stars===best.stars&&r.score>(best.score??-1));
+ await persist({...p,islandBest:improved?r:best,islandLast:r});
+}
 function stageMarkup(activePhase) {
   return `
     <div class="stage-strip">
@@ -512,14 +542,18 @@ function renderLearningSession() {
   const theme = themeById(session.topicId);
 
   if (session.phase === "complete") {
+    const r=session.result;
     const words=topicWords(session.topicId);
     const pending=words.filter(w=>!progressFor(w.id).mastered).length;
     return `
       <section class="activity-screen activity-complete">
         <div class="celebrate">
-          <div class="emoji">${pending?"🌱":"🏆"}</div>
-          <h2>${pending?"¡Sesión terminada!":"¡Tema dominado!"}</h2>
-          <p>${words.length-pending} de ${words.length} dominadas. ${pending ? (pending===1?"Queda una palabra para mañana":"Quedan "+pending+" palabras para mañana")+" en Repasar." : "Las palabras nuevas volverán en 3 días."}</p>
+          ${starRow(r.stars)}
+          <h2>${r.score.toFixed(1).replace(".",",")} / 10</h2>
+          <p>${words.length-r.missing} de ${words.length} escritas correctamente · ${[...session.errors.values()].reduce((a,b)=>a+b,0)} fallos</p>
+          <p>${r.stars>=2?"¡Isla conquistada!":session.prior.stars>=2?"Conservas tus estrellas anteriores.":"Necesitas 2 estrellas para avanzar."}</p>
+          ${pending?'<p>'+pending+' pendientes para Repasar.</p>':''}
+          ${r.stars<3?'<button class="btn secondary" id="replay">Mejorar mi nota</button>':''}
           <button class="btn primary" id="finishTopic">Volver al camino</button>
         </div>
       </section>
@@ -597,22 +631,42 @@ function optionCandidates(word) {
   }
   return pool;
 }
-function missingWord(word){
-  if(!/^[\p{L}]+$/u.test(word.german))return "";
-  const pattern=new RegExp("(?<![\\p{L}])"+word.german+"(?![\\p{L}])","giu");
-  for(const line of (word.example||"").split(/(?<=[.!?])\s+/)){
-    const gap=line.replace(pattern,"____");
-    if(gap!==line && gap.length<=85 && gap.split("____").length===2 && /\p{L}/u.test(gap))return gap;
-  }
-  return "";
+function phraseMarkup(e,answered){
+ let index=-1;
+ return e.de.replace(/\p{L}+/gu,token=>{
+   index++;
+   if(!answered&&index===e.index)return '<span class="blank">____</span>';
+   return `<button type="button" class="gloss" data-gloss="${escapeHTML(e.gloss[index])}">${escapeHTML(token)}</button>`;
+ });
 }
+function clearTip(){
+ document.querySelectorAll(".gloss[aria-describedby]").forEach(b=>b.removeAttribute("aria-describedby"));
+ document.getElementById("word-tip")?.remove();
+}
+document.addEventListener("click",event=>{
+ const b=event.target.closest(".gloss");
+ const close=b?.hasAttribute("aria-describedby");
+ clearTip();
+ if(!b||close)return;
+ const tip=document.createElement("span");
+ tip.id="word-tip";tip.role="tooltip";tip.textContent=b.dataset.gloss;
+ b.setAttribute("aria-describedby",tip.id);
+ document.body.append(tip);
+ const r=b.getBoundingClientRect();
+ tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-6,r.left+(r.width-tip.offsetWidth)/2))+"px";
+ tip.style.top=(r.top>tip.offsetHeight+12?r.top-tip.offsetHeight-6:r.bottom+6)+"px";
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")clearTip()});
+window.addEventListener("scroll",clearTip,true);
+window.addEventListener("resize",clearTip);
 function prepareChoiceQuestion(word) {
   const session = state.session;
   if (session.optionWordId === word.id && session.options?.length) return;
   const task=session.tasks[session.index];
   const slot=(task.k+task.batch-1)%5;
   let kind=["image","reverse","context","translation","article"][slot];
-  const gap=missingWord(word);
+  const gap=phraseFor(word);
+  if(gap && kind!=="article" && (slot===2||task.k===2||kind==="translation"||!topicWords(word.themeId).some(w=>w.id!==word.id&&phraseFor(w))))kind="context";
   if(kind==="article"&&!word.article)kind="context";
   if(kind==="context"&&!gap)kind="reverse";
   session.gap=gap;
@@ -651,7 +705,7 @@ function renderChoiceQuestion(word) {
 
   let prompt = "";
   if(kind==="context"){
-    prompt=`<div class="prompt">${escapeHTML(session.gap)}</div><p class="small muted">${escapeHTML(word.spanish)}</p>`;
+    prompt=`<div class="prompt">${phraseMarkup(session.gap,session.answered)}</div><p class="small muted">${escapeHTML(word.spanish)}</p>`;
   } else if (kind === "image") {
     prompt = imageMarkup(word, "question-photo");
   } else if (kind === "reverse") {
@@ -705,6 +759,7 @@ function renderTypingQuestion(word) {
 async function flashcardResult(knew) {
   const session=state.session;
   const word = sessionWord();
+  if(!knew)markError("flashcard");
   let p = progressFor(word.id);
   const now = dateOnly();
 
@@ -729,7 +784,7 @@ async function flashcardResult(knew) {
     session.revealed=true;
     session.answered=true;
   }
-  await persist(p);
+  if(!session.replay)await persist(p);
   if(state.session!==session)return;
   if(knew)nextLearningItem();
   else render();
@@ -748,6 +803,7 @@ async function choiceResult(optionId) {
   session.selected = optionId;
   session.feedbackTone = correct ? "correct" : "wrong";
 
+  if(!correct)markError("choice");
   if (correct) {
     p = {
       ...p,
@@ -763,7 +819,10 @@ async function choiceResult(optionId) {
     p=scheduleFailure(p,now);
     session.feedback=wordExplanation(word,false,"Practicarás la escritura más adelante.");
   }
-  await persist(p);
+  if(session.questionKind==="context"){
+    session.feedback=`<strong>${correct?"¡Correcto!":"Respuesta: "+escapeHTML(word.german)}</strong><span>${escapeHTML(session.gap.de)}</span><b>${escapeHTML(session.gap.es)}</b>`;
+  }
+  if(!session.replay)await persist(p);
   if(state.session===session)render();
 }
 function normalizeAnswer(value) {
@@ -790,7 +849,8 @@ async function typingResult(skip=false) {
   session.feedbackTone=correct?"correct":"wrong";
   if(!correct && !session.retry)session.misses.push({id:word.id,at:session.index});
   session.feedback=wordExplanation(word,correct,correct?"Aprendida.":session.retry?"Vuelve mañana en Repasar.":"La guardamos para reforzarla más adelante.");
-  await persist(correct ? learned(p) : deferWriting(p));
+  if(correct)session.written.add(word.id);else markError("typing");
+  if(!session.replay||!p.mastered)await persist(correct ? learned(p) : deferWriting(p));
   if(state.session===session)render();
 }
 function resetQuestionState() {
@@ -806,7 +866,7 @@ function resetQuestionState() {
   session.correctChoice = null;
   session.questionKind = null;
 }
-function nextLearningItem() {
+async function nextLearningItem() {
   const s=state.session;
   s.index++;
   if(s.index===s.tasks.length && !s.retry){
@@ -823,6 +883,11 @@ function nextLearningItem() {
   s.response="";
   s.swiping=false;
   s.phase=s.tasks[s.index]?.phase || "complete";
+  if(s.phase==="complete"){
+    if(s.result)return;
+    await finishIsland(s);
+    if(state.session!==s)return;
+  }
   render();
 }
 
@@ -863,7 +928,7 @@ function buildCheckpointQueue(checkpoint) {
 
 function startCheckpoint(checkpointId) {
   const checkpoint = checkpointById(checkpointId);
-  if (!checkpoint) return;
+  if (!checkpointAvailable(checkpoint)) return;
 
   state.session = {
     type: "checkpoint",
@@ -945,9 +1010,9 @@ function renderCheckpointSession() {
     return `
       <section class="activity-screen activity-complete">
         <div class="checkpoint-result passed">
-          <div class="emoji">🔓</div>
+          <div class="loot">${art("chest",true)}</div>
           <h2>¡Prueba perfecta!</h2>
-          <p>Has acertado todas las preguntas. El siguiente bloque de temas ya está desbloqueado.</p>
+          <p>${checkpoint.after===THEMES.length?"¡Has conquistado el A1!":"Zona desbloqueada · "+zoneNames[checkpoint.after/6]}</p>
           <button class="btn primary" id="exitCheckpoint">Continuar</button>
         </div>
       </section>
@@ -1068,6 +1133,7 @@ async function continueCheckpoint() {
   session.questionKind = null;
 
   if (session.index >= session.queue.length) {
+    session.newZone=!checkpointPassed(session.checkpointId);
     state.checkpoints[session.checkpointId] = true;
     session.result = "passed";
     try {
@@ -1255,7 +1321,7 @@ function renderProgressPage() {
           <div class="topic-stat">
             <span>${theme.icon}</span>
             <div class="grow"><b>${escapeHTML(theme.name)}</b><div class="mini"><div style="width:${progress}%"></div></div></div>
-            <b>${progress}%</b>
+            <div>${starRow(resultFor(theme.id).stars)}<b>${progress}%</b></div>
           </div>
         `;
       }).join("")}
@@ -1288,7 +1354,7 @@ function bind() {
     button.addEventListener("click", () => {
       state.topicId = button.dataset.topic;
       state.screen = "topic";
-      render();
+      render();window.scrollTo(0,0);
     });
   });
 
@@ -1307,11 +1373,17 @@ function bind() {
   });
 
   document.querySelector("#openReview")?.addEventListener("click", () => navigateTab("review"));
-  document.querySelector("#backHome")?.addEventListener("click", () => navigateTab("learn"));
+  document.querySelector("#backHome")?.addEventListener("click", () => state.topicId?returnToMap(islandSelector(state.topicId)):navigateTab("learn"));
   document.querySelector("#startTopic")?.addEventListener("click", () => {
     if (themeUnlocked(state.topicId)) startTopic(state.topicId);
   });
-  document.querySelector("#finishTopic")?.addEventListener("click", () => navigateTab("learn"));
+  document.querySelector("#replay")?.addEventListener("click",()=>startTopic(state.topicId,true));
+  document.querySelector("#finishTopic")?.addEventListener("click",()=>{
+    const s=state.session,i=themeIndex(s.topicId),next=THEMES[i+1];
+    const unlock=s.prior.stars<2&&s.result.stars>=2;
+    const selector=!unlock?islandSelector(s.topicId):(i%6===5?chestSelector(CHECKPOINTS[Math.floor(i/6)].id):islandSelector(next.id));
+    returnToMap(selector,unlock);
+  });
   document.querySelector("#leaveSession")?.addEventListener("click", () => {
     state.screen = "topic";
     state.session = null;
@@ -1349,7 +1421,11 @@ function bind() {
   });
   document.querySelector("#continueCheckpoint")?.addEventListener("click", continueCheckpoint);
   document.querySelector("#retryCheckpoint")?.addEventListener("click", () => startCheckpoint(state.session.checkpointId));
-  document.querySelector("#exitCheckpoint")?.addEventListener("click", () => navigateTab("learn"));
+  document.querySelector("#exitCheckpoint")?.addEventListener("click",()=>{
+    const s=state.session,cp=checkpointById(s.checkpointId),next=THEMES[cp.after];
+    if(s.newZone&&next)returnToMap(islandSelector(next.id),true);
+    else returnToMap(chestSelector(cp.id));
+  });
 }
 
 function bindQuestions() {
@@ -1632,3 +1708,4 @@ window.addEventListener("focus",refreshLevelProgress);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshLevelProgress();});
 setInterval(refreshLevelProgress,60000);
 init();
+

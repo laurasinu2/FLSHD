@@ -1,10 +1,12 @@
-const CACHE = "flshd-v16";
+const CACHE = "flshd-v17";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./manifest.webmanifest",
   "./src/app.js",
+  "./src/atlas.js",
+  "./src/phrases.js",
   "./src/cloud.js",
   "./src/supabase-config.js",
   "./src/data.js",
@@ -62,3 +64,4 @@ self.addEventListener("fetch", event => {
     }
   })());
 });
+

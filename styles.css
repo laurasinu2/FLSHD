@@ -274,3 +274,80 @@ body.activity-mode .app-shell{position:fixed;top:var(--activity-top,0px);left:va
 .level-memory-dot{width:7px;height:7px;border-radius:50%;background:var(--memory-color);flex:none}
 @media(max-width:450px){.learning-header{top:5px;gap:5px}.level-progress{padding:7px 10px 6px}.level-track{height:8px}.level-count,.level-memory{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.level-fill{transition:none}}
+
+
+/* Archipelago */
+:root{--ink:#163953;--muted:#557286;--green:#73b51b;--green-dark:#43820e;--line:#d3e7ed}
+body{background:linear-gradient(#effcfc,#dcf3fa) fixed}
+body:has(.atlas){background-color:#94deea;background-image:radial-gradient(ellipse at 30% 12%,#ebffff80,transparent 58%),linear-gradient(145deg,#88dfdf,#69c2e8);background-attachment:fixed}
+.app-shell:not(.activity-mode .app-shell){max-width:850px}
+.learning-header{gap:0;box-shadow:0 6px 24px #246e8724;border-radius:22px;background:#fff}
+.learning-header .topbar{border-radius:22px 22px 0 0;border:none;box-shadow:none;padding-bottom:5px}
+.learning-header .level-progress{border:0;border-radius:0 0 22px 22px;padding:5px 16px 10px}
+.learning-header .level-track{background:#dfedf2}
+.atlas{margin:18px auto 0;max-width:600px}
+.zone{position:relative;text-align:center}
+.zone header{display:inline-block;background:#175273;color:white;padding:10px 28px 12px;border:2px solid #fff9;border-radius:22px;box-shadow:0 4px #186188;position:relative;z-index:1}
+.zone header small{font-weight:850;font-size:10px;letter-spacing:1.6px;color:#b9f5fc}
+.zone header h2{margin:1px 0 0;font-size:clamp(17px,4vw,21px);line-height:1.2}
+.zone+.zone{border-top:3px dashed #ffffffab;padding-top:22px}
+.sea{height:1210px;position:relative;margin:10px auto 0}
+.sea:before,.sea:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 20px 6px at 40px 30px,transparent 72%,#ffffff66 76% 88%,transparent 95%) 0 0/169px 147px}
+.sea:after{background-position:53px 61px;opacity:.65}
+.route{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.isle,.treasure{z-index:1;position:absolute;transform:translateX(-50%);border:0;background:none;display:flex;flex-direction:column;align-items:center;width:min(46%,206px);padding:0;border-radius:16px;touch-action:manipulation}
+.land{position:relative;display:block;width:min(100%,152px);height:111px;transition:transform .2s}
+.land canvas{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 5px 3px #1a74882b)}
+.land b,.padlock{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);border-radius:50%;width:41px;height:41px;display:grid;place-items:center;background:#12658a;color:white;font-size:18px;font-weight:950;border:3px solid white;box-shadow:0 3px 0 #205978}
+.ready .land b{background:#68b513;box-shadow:0 3px #458015,0 0 0 6px #fff6}
+.won .land b{background:#ffbf26;color:#6b3f05;box-shadow:0 3px #c97900}
+.isle-label,.treasure strong{margin-top:-9px;position:relative;background:#fffffff5;padding:7px 12px 5px;border-radius:16px;box-shadow:0 3px 0 #388fa354;font-size:clamp(11px,3vw,13px);line-height:1.14;font-weight:850;text-wrap:balance}
+.stars{display:flex;justify-content:center;gap:3px;font-size:18px;line-height:1.05;margin-top:3px}
+.stars i{font-style:normal;color:#d0e0e7;text-shadow:0 1px #98b3bc}
+.stars .gold{color:#ffbc18;text-shadow:0 2px #d9840a}
+.sealed .land canvas{filter:grayscale(1) contrast(.78) brightness(1.13)}
+.sealed .land b{visibility:hidden}
+.sealed .isle-label{color:#526a80;background:#eff7fa}
+.padlock{display:none;background:#54718a;width:38px;height:32px;border-radius:10px;top:61%}
+.padlock:before{content:"";position:absolute;top:-18px;border:5px solid white;border-radius:16px 16px 0 0;width:15px;height:14px;border-bottom:0}
+.padlock:after{content:"";width:6px;height:12px;background:white;border-radius:6px}
+.sealed .padlock,.unlock .padlock{display:grid}
+.treasure{width:260px;max-width:96%}
+.treasure .land{width:198px;height:146px}
+.treasure strong{font-size:16px;padding:7px 20px;border-radius:20px}
+.treasure small{font-weight:800;color:#164564;margin-top:5px;font-size:12px}
+.treasure.ready .land,.won .land{filter:drop-shadow(0 0 12px #fff09d)}
+.unlock .land canvas{animation:colorize .8s both}
+.unlock .padlock{animation:unseal .75s .78s both}
+.unlock .padlock:before{animation:openbar .25s .78s both}
+.unlock .land{animation:jump .52s 1.34s}
+.loot canvas{width:min(235px,60vw);animation:jump .6s both}
+.celebrate .stars{font-size:48px;margin:12px auto}
+.celebrate .gold{animation:jump .5s both}
+.gold:nth-child(2){animation-delay:.15s}.gold:nth-child(3){animation-delay:.3s}
+@keyframes colorize{from{filter:grayscale(1)}80%{filter:grayscale(0) drop-shadow(0 0 17px #fff176)}}
+@keyframes unseal{0%,40%{opacity:1}100%{opacity:0;transform:translate(-50%,-190%) scale(1.3)}}
+@keyframes openbar{to{transform:translate(6px,-5px) rotate(25deg)}}
+@keyframes jump{0%,100%{transform:scale(1)}55%{transform:translateY(-9px) scale(1.12)}}
+@media(hover:hover){.isle:hover .land,.treasure:enabled:hover .land{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-delay:0ms!important;transition:none!important}}
+.gloss{font:inherit;background:transparent;border:none;border-bottom:2px dotted #62a0b0;padding:0;cursor:help}
+.gloss:hover,.gloss:focus{color:#076b85;background:#def6f8;border-radius:5px}
+#word-tip{position:fixed;z-index:1000;max-width:90vw;background:#153952;color:#fff;padding:7px 13px;border-radius:10px;font-weight:700;box-shadow:0 4px 12px #15395233;pointer-events:none}
+.blank{color:#197b99}
+.activity-screen .question-card,.activity-screen .study-card,.review-card,.stats-card,.celebrate,.checkpoint-result{border-radius:23px;border:1px solid #cfe5ea;box-shadow:0 5px 0 #b8dce44a,0 12px 35px #12435908}
+.activity-screen .option{border-radius:16px;transition:background .16s,transform .15s}
+.btn.primary{background:#528f0d;box-shadow:0 4px #396b08}
+.btn:active,.option:active{transform:translateY(2px)}
+.activity-screen .feedback-copy b{font-size:14px}
+.activity-screen .feedback-dock{overflow:auto}
+.btn#replay{margin:12px auto}
+.activity-complete{overflow:auto}
+.activity-screen .activity-main{overflow-y:auto;justify-content:safe center}
+.activity-screen .question-card{overflow-y:auto}
+.bottom-nav{box-shadow:0 -4px 25px #11527312}
+@media(max-width:370px){.isle-label{padding:5px;font-size:10px}.stat-pill{padding:4px}.brand{font-size:16px}}
+.arrive header{animation:jump .65s both}
+.arrive .route{animation:chart .85s both}
+@keyframes chart{from{opacity:.15}to{opacity:1}}
+.isle-label{max-height:70px}
