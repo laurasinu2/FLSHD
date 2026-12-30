@@ -1,7 +1,7 @@
-import {mountOcean} from "./ocean.js";
+import {mountOcean} from "./ocean.js?v=22";
 import {story} from "./story.js";
 import {picture} from "./photos.js";
-import {drawAtlas} from "./atlas.js";
+import {drawAtlas} from "./atlas.js?v=22";
 import {phraseFor} from "./phrases.js";
 import { CURRENT_LEVEL, THEMES, WORDS, byTheme, themeById, wordById } from "./data.js";
 import {

@@ -1,15 +1,15 @@
-const CACHE = "flshd-v21";
+const CACHE = "flshd-v22";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css",
+  "./styles.css?v=22",
   "./manifest.webmanifest",
-  "./src/app.js",
+  "./src/app.js?v=22",
   "./src/story.js",
-  "./src/ocean.js",
+  "./src/ocean.js?v=22",
   ...Array.from({length:9},(_,i)=>`./voyage/scene${i}.webp`),
   "./src/photos.js",
-  "./src/atlas.js",
+  "./src/atlas.js?v=22",
   "./src/phrases.js",
   "./src/cloud.js",
   "./src/supabase-config.js",
@@ -31,7 +31,7 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS.map(url=>new Request(url,{cache:"reload"})))));
   self.skipWaiting();
 });
 
@@ -59,7 +59,7 @@ self.addEventListener("fetch", event => {
     const cache=await caches.open(CACHE);
     if(generated){const hit=await cache.match(request);if(hit)return hit;}
     try{
-      const response=await fetch(request);
+      const response=await fetch(request,STATIC_URLS.has(url.href)?{cache:"no-cache"}:{});
       if(response.ok || (url.href===SDK_URL && response.type==="opaque")) {
         try{await cache.put(request,response.clone());}catch{}
       }
