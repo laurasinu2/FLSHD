@@ -149,12 +149,13 @@ export async function getImageForWord(wordId) {
   });
 }
 
-export async function saveWordImage(wordId, dataUrl) {
+export async function saveWordImage(wordId, dataUrl, useDefault=false) {
   const db = await openDatabase();
   const image = {
     id: `img-${wordId}`,
     wordId,
     dataUrl,
+    useDefault,
     _pending: Boolean(accountId),
     updatedAt: new Date().toISOString()
   };
@@ -295,3 +296,4 @@ export async function importGuestData(validIds, resizePhoto) {
     return count;
   } finally {guest.close();}
 }
+

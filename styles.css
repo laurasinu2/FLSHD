@@ -351,3 +351,16 @@ body:has(.atlas){background-color:#94deea;background-image:radial-gradient(ellip
 .arrive .route{animation:chart .85s both}
 @keyframes chart{from{opacity:.15}to{opacity:1}}
 .isle-label{max-height:70px}
+
+/* Per-card photographs. Only the visible cell is shown. */
+.activity-screen .generated-photo{display:flex;align-items:center;justify-content:center;overflow:hidden;background:none;pointer-events:none}
+.generated-photo>span{display:block;position:relative;overflow:hidden;height:100%;max-width:100%;aspect-ratio:1;border-radius:16px;box-shadow:0 1px 5px #16395318}
+.activity-screen .generated-photo>span>img{display:block;position:absolute;width:500%;height:500%;max-height:none;max-width:none;object-fit:fill;user-select:none;pointer-events:none;border-radius:0}
+.activity-screen .generated-photo+.word-cue{padding:5px 4px;background:none;flex:none}
+.activity-screen .generated-photo+.word-cue .cue-text{font-size:clamp(16px,4vw,21px)}
+.photo-controls{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;flex:none;touch-action:manipulation}
+.photo-controls .upload-label,.photo-switch{background:#e8f6f7;color:#125672;border:none;font-size:12px;font-weight:800;border-radius:12px;padding:8px;cursor:pointer}
+.photo-switch{background:#eef1f6}
+.photo-controls .upload-label:focus-within,.photo-switch:focus-visible{outline:2px solid #197b99}
+.activity-screen .own-photo{object-fit:contain}
+.short-activity .activity-screen .generated-photo+.word-cue{padding:2px}

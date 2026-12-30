@@ -1,3 +1,4 @@
+import {picture} from "./photos.js";
 import {drawAtlas} from "./atlas.js";
 import {phraseFor} from "./phrases.js";
 import { CURRENT_LEVEL, THEMES, WORDS, byTheme, themeById, wordById } from "./data.js";
@@ -501,33 +502,54 @@ function sessionProgressPercent() {
 }
 
 function hasWordPhoto(word) {
-  return Boolean(state.images.get(word.id)?.dataUrl);
+  const personal=state.images.get(word.id);
+  return Boolean(personal?.dataUrl && !personal.useDefault);
 }
-
-function photoMarkup(word, className = "word-photo") {
-  const record=state.images.get(word.id);
-  if (!record?.dataUrl) return "";
-  return `<img class="${className}" src="${escapeHTML(record.dataUrl)}" alt="Foto personal">`;
-}
-
 function textCue(word, withHint = true) {
   const hint = withHint && word.visualHint
     ? `<span class="cue-icon" aria-hidden="true">${escapeHTML(word.visualHint)}</span>` : "";
   return `<div class="word-cue">${hint}<div class="cue-text">${escapeHTML(word.spanish)}</div></div>`;
 }
-
-function imageMarkup(word, className = "word-photo") {
-  // A personal photo for an abstract concept may still be useful as a mnemonic,
-  // but it must not be the only clue in a question.
-  if(hasWordPhoto(word)){
-    return photoMarkup(word,className) + (word.visualType !== "photo" ? textCue(word,false) : "");
-  }
-  return textCue(word);
+function photoMarkup(word, className="word-photo") {
+ if(hasWordPhoto(word)){
+   return `<img class="${className} own-photo" src="${escapeHTML(state.images.get(word.id).dataUrl)}" alt="Foto personal">`;
+ }
+ const photo=picture(word.id);
+ if(!photo)return "";
+ return `<div class="${className} generated-photo" role="img" aria-label="Imagen de apoyo">
+  <span><img draggable="false" alt="" decoding="async" src="${photo.src}" style="left:-${photo.column*100}%;top:-${photo.row*100}%"></span>
+ </div>`;
 }
-
-function isPhotoQuestion(word) {
-  return word.visualType === "photo" && hasWordPhoto(word);
+function imageMarkup(word,className="word-photo"){
+ const photo=photoMarkup(word,className);
+ if(!photo)return textCue(word);
+ // Keep a Spanish cue with all generated scenes, including abstract words.
+ return photo+(isPhotoQuestion(word)?"":textCue(word,false));
 }
+function isPhotoQuestion(word){
+ return word.visualType==="photo" && hasWordPhoto(word);
+}
+function photoControls(word){
+ const own=hasWordPhoto(word),saved=state.images.get(word.id)?.dataUrl;
+ return `<div class="photo-controls">
+  <label class="upload-label">📷 ${own?"Cambiar mi foto":"Hacer mi foto"}
+    <input id="photoInput" type="file" accept="image/*" capture="environment">
+  </label>
+  ${saved?`<button type="button" class="photo-switch" id="switchPhoto">${own?"Usar la generada":"Usar mi foto"}</button>`:""}
+  </div>`;
+}
+function handleBrokenPhoto(e){
+ const img=e.target;
+ if(!img.matches?.(".generated-photo img,.own-photo"))return;
+ const photo=img.closest(".generated-photo")||img;
+ if(!photo.parentElement.querySelector(".word-cue,.translation")){
+   const id=state.session?.tasks?.[state.session.index]?.id || state.session?.queue?.[state.session.index];
+   const word=wordById(id);
+   if(word)photo.insertAdjacentHTML("afterend",textCue(word));
+ }
+ photo.remove();
+}
+root.addEventListener("error",handleBrokenPhoto,true);
 
 function germanPromptTitle(word, typing=false) {
   return isPhotoQuestion(word)
@@ -601,11 +623,7 @@ function renderFlashcard(word) {
       <span class="swipe-hint unknown" id="unknownHint">NO LA SABÍA</span>
 
       ${imageMarkup(word)}
-      ${word.visualType === "photo" || hasWordPhoto(word) ? `<label class="upload-label">
-        📷 ${hasWordPhoto(word) ? "Cambiar mi foto" : "Añadir foto (opcional)"}
-        <input id="photoInput" type="file" accept="image/*" capture="environment">
-      </label>` : ""}
-
+      ${photoControls(word)}
       <div class="flip-copy">${revealed ? "Toca la tarjeta para ocultar" : "Toca la tarjeta para revelar la palabra"}</div>
       <div class="answer-word">
         ${articleMarkup(word)}
@@ -1453,6 +1471,10 @@ function bindFlashcard() {
 
   const photoInput = document.querySelector("#photoInput");
   photoInput?.addEventListener("change", handlePhotoUpload);
+  document.querySelector("#switchPhoto")?.addEventListener("click",async()=>{
+    const word=sessionWord(),image=state.images.get(word.id);
+    if(image?.dataUrl)await changePhoto(word,image.dataUrl,!image.useDefault);
+  });
 
   document.querySelector("#articleDot")?.addEventListener("click", event => {
     event.stopPropagation();
@@ -1461,7 +1483,7 @@ function bindFlashcard() {
   });
 
   card.addEventListener("click", event => {
-    if (event.target.closest(".upload-label") || event.target.closest("#articleDot")) return;
+    if (event.target.closest(".photo-controls") || event.target.closest("#articleDot")) return;
     if (Math.abs(currentX) > 10) return;
     state.session.revealed = !state.session.revealed;
     render();
@@ -1475,7 +1497,7 @@ function bindFlashcard() {
   let currentX = 0;
 
   card.addEventListener("pointerdown", event => {
-    if (event.target.closest(".upload-label") || event.target.closest("#articleDot")) return;
+    if (event.target.closest(".photo-controls") || event.target.closest("#articleDot")) return;
     pointerId = event.pointerId;
     startX = event.clientX;
     currentX = 0;
@@ -1526,23 +1548,25 @@ function animateSwipe(knew) {
   window.setTimeout(() => {if(state.session===s)flashcardResult(knew);}, 170);
 }
 
-async function handlePhotoUpload(event) {
-  const file = event.target.files?.[0];
-  if (!file || !file.type.startsWith("image/")) return;
-
-  const word = sessionWord();
-  try {
-    const dataUrl = await compressImage(file);
-    const image = { id: `img-${word.id}`, wordId: word.id, dataUrl, updatedAt: new Date().toISOString() };
-    state.images.set(word.id, image);
-    await saveWordImage(word.id, dataUrl);
-  } catch (error) {
-    state.storageAvailable = false;
-    console.warn("FLSHD: could not persist photo", error);
+async function changePhoto(word,dataUrl,useDefault=false){
+  try{
+    const image=await saveWordImage(word.id,dataUrl,useDefault);
+    state.images.set(word.id,image);
+    if(state.screen==="session" && state.session.phase==="flashcard" && sessionWord()?.id===word.id)render();
+  }catch{
+    window.alert("No se pudo guardar la foto. Comprueba el espacio disponible en este navegador.");
   }
-  render();
 }
-
+async function handlePhotoUpload(event) {
+  const file=event.target.files?.[0];
+  if(!file)return;
+  const word=sessionWord();
+  event.target.value="";
+  try{
+    const dataUrl=await compressImage(file);
+    await changePhoto(word,dataUrl);
+  }catch{window.alert("No se pudo leer la imagen. Prueba otra foto en JPEG o PNG.");}
+}
 function compressImage(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

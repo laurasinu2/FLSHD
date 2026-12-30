@@ -1,10 +1,11 @@
-const CACHE = "flshd-v18";
+const CACHE = "flshd-v19";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./manifest.webmanifest",
   "./src/app.js",
+  "./src/photos.js",
   "./src/atlas.js",
   "./src/phrases.js",
   "./src/cloud.js",
@@ -47,10 +48,13 @@ self.addEventListener("fetch", event => {
   const request=event.request;
   if(request.method!=="GET")return;
   const url=new URL(request.url);
-  if(url.href!==SDK_URL && !STATIC_URLS.has(url.href))return;
+  const folder=new URL("./photos/",self.location.href).href;
+  const generated=url.href.startsWith(folder)&&/^set-(0[0-9]|[12][0-9]|3[01])\.webp$/.test(url.href.slice(folder.length));
+  if(!generated && url.href!==SDK_URL && !STATIC_URLS.has(url.href))return;
   if(request.headers.has("Authorization") || request.headers.has("apikey"))return;
   event.respondWith((async()=>{
     const cache=await caches.open(CACHE);
+    if(generated){const hit=await cache.match(request);if(hit)return hit;}
     try{
       const response=await fetch(request);
       if(response.ok || (url.href===SDK_URL && response.type==="opaque")) {
