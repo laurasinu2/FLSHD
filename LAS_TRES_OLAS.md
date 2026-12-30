@@ -1,6 +1,6 @@
 # Las Tres Olas · Del naufragio a la corona
 
-Versión 20. Solo A1 es jugable. Al completar el octavo cofre aparece la playa con la apertura de A2, Una noche en seco. Desde allí se puede consultar la bitácora o retroceder para mejorar notas.
+Versión 21. Solo A1 es jugable. Al completar el octavo cofre aparece la playa con la apertura de A2, Una noche en seco. Desde allí se puede consultar la bitácora o retroceder para mejorar notas.
 
 ## Cómo se guarda el viaje
 
@@ -19,7 +19,7 @@ node scripts/test-viaje.mjs
 
 El importador comprueba la numeración, las 75 escenas y los 48 objetos distintos de A1. Exporta únicamente los hitos 1–48 y la apertura del 49. El cierre de la playa viene del PDF, página impresa 08, en renderCheckpointSession. Los capítulos empiezan en 1, 10, 19, 28, 37 y 46. La bitácora conserva las escenas ya vividas y el encabezado sigue el capítulo del próximo reto.
 
-| Tramo | Hitos | Fondo WebP | Cambio visible |
+| Tramo | Hitos | Bitácora WebP | Cambio visible |
 |---|---|---|---|
 | 1 | 1–6 | scene0 | Mano, tabla, cabo, balsa y bote |
 | 2 | 7–12 | scene1 | Remo y rescate |
@@ -31,7 +31,7 @@ El importador comprueba la numeración, las 75 escenas y los 48 objetos distinto
 | 8 | 43–48 | scene7 | Canal entre arrecifes |
 | Llegada | Tras el cofre 8 | scene8 | Playa, primera tabla y bosque |
 
-Los fondos de voyage/ son ilustraciones panorámicas del tramo. El marcador de src/atlas.js dibuja el equipo ya ganado en canvas. Los símbolos de los hitos se asignan por posición en src/app.js. styles.css controla el oleaje, los colores y el movimiento reducido. Al cambiar recursos actualiza ASSETS y la versión de caché en sw.js.
+Las ilustraciones de voyage/ se consultan en la bitácora. El marcador de src/atlas.js dibuja el equipo ya ganado en canvas. Los símbolos de los hitos se asignan por posición en src/app.js. styles.css controla el oleaje, los colores y el movimiento reducido. Al cambiar recursos actualiza ASSETS y la versión de caché en sw.js.
 
 ## Ampliación prevista
 
@@ -47,3 +47,9 @@ Los fondos de voyage/ son ilustraciones panorámicas del tramo. El marcador de s
 3. Definir los tramos dentro de cada etapa. A2 tiene 13 de seis. En las siguientes etapas admitir grupos finales más cortos o redistribuirlos. Sustituir las posiciones fijas de seis y los límites 48 y 8 en app.js por la configuración de cada etapa. Conservar checkpoint-1 a checkpoint-8 de A1 y usar claves nuevas por etapa para los siguientes cofres. Revisar la sincronización de esas claves en cloud.js.
 4. Cambiar el marcador por un campamento que crece en A2, un puesto y un barrio en B1, una fortaleza en B2 y los sellos en C1. Mantener la tabla hasta el banco de la playa y la astilla de la corona. Preparar fondos horizontales con el motivo cerca del centro, comprimir a WebP y cargar las etapas futuras bajo demanda.
 5. Ampliar las pruebas con cada frontera. Verificar invitado y cuenta por separado, recarga, sincronización entre dispositivos, intentos fallidos, retroceso, vista móvil, movimiento reducido y arranque sin red tras instalar la caché. El test incluido simula el estado en memoria con Node 24 y comprueba el dibujo con un contexto simulado. No escribe datos de usuarios.
+
+## Mapa cenital de la versión 21
+
+El fondo es un canvas fijo de pantalla completa. src/ocean.js calcula el color y el relieve del lecho en función de los hitos ya obtenidos en el tramo visitado. Los valores 0 a 48 representan el océano. El valor 49 es la playa, solo tras la última prueba. La superficie se anima por separado con reflejos, peces y espuma. Al salir del mapa se cancelan los fotogramas y el observador de tamaño. El modo de movimiento reducido mantiene la vista estática.
+
+En src/atlas.js la función crossing genera los puntos de la curva tanto para el recorrido punteado como para los fotogramas del barco. El barco se dibuja en un canvas independiente a partir del número de recompensas. El avance se reproduce al volver al mapa con un desbloqueo nuevo. Al repetir un nivel o redimensionar la ventana se sitúa directamente en su posición. La llegada usa la animación landfall de styles.css. No se guarda una segunda posición en el navegador.

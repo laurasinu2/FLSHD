@@ -1,4 +1,4 @@
-const CACHE = "flshd-v20";
+const CACHE = "flshd-v21";
 const ASSETS = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const ASSETS = [
   "./manifest.webmanifest",
   "./src/app.js",
   "./src/story.js",
+  "./src/ocean.js",
   ...Array.from({length:9},(_,i)=>`./voyage/scene${i}.webp`),
   "./src/photos.js",
   "./src/atlas.js",

@@ -1,3 +1,4 @@
+import {mountOcean} from "./ocean.js";
 import {story} from "./story.js";
 import {picture} from "./photos.js";
 import {drawAtlas} from "./atlas.js";
@@ -298,6 +299,7 @@ function render() {
     : renderTopbar();
   clearTip();
   root.innerHTML = header + content;
+  mountOcean(root);
   if(showLevel)mountAtlas();else if(root.querySelector(".loot"))drawAtlas(root);
   layoutActivity();
   bind();
@@ -331,28 +333,30 @@ function renderHome(){
  const cp=CHECKPOINTS[b],land=b===8,passed=!land&&checkpointPassed(cp.id);
  const end=Math.min(count,b*6+6),i=land?48:Math.min(end,b*6+5);
  const ready=!land&&checkpointAvailable(cp);
- const header=`<div class="panorama"><img src="./voyage/scene${b}.webp" alt="">
+ const header=`<canvas class="seascape" data-depth="${land?49:end}" aria-hidden="true"></canvas><div class="panorama">
  <div><small>LAS TRES OLAS · ${land?'A2':'A1 · TRAMO '+(b+1)+' / 8'}</small>
  <h2>${zoneNames[b]}</h2></div></div>
  <div class="logbook">
  <nav aria-label="Tramos del viaje">
  <button data-leg="${b-1}" aria-label="Tramo anterior" ${b?'':'disabled'}>‹</button>
  <details><summary>Bitácora · ${count}/48</summary>
- <div>${count?story.slice(0,count).map((h,k)=>(h.scene?chapter(k):'')+reward(k)).join(""):"Tu viaje empieza en el agua. Consigue dos estrellas para recuperar la primera tabla."}</div></details>
+ <div><img class="log-illustration" loading="lazy" src="./voyage/scene${b}.webp" alt="">${count?story.slice(0,count).map((h,k)=>(h.scene?chapter(k):'')+reward(k)).join(""):"Tu viaje empieza en el agua. Consigue dos estrellas para recuperar la primera tabla."}</div></details>
  <button data-leg="${b+1}" aria-label="Tramo siguiente" ${b<section?'':'disabled'}>›</button>
  </nav>
- ${chapter(i)}
+ <details class="tale" ${land||story[i].scene?'open':''}><summary>${escapeHTML(story[i].chapter)}</summary>
+ <p>${escapeHTML(story.slice(0,i+1).reverse().find(x=>x.scene).scene)}</p></details>
  ${land?'<strong>A1 completado · Las actividades de A2 llegarán más adelante.</strong>':
  end>b*6?reward(end-1):''}
  ${b<section?'<button class="btn secondary" data-leg="'+section+'">Volver a mi viaje</button>':land?'':'<button id="sail">Ir al siguiente reto ↓</button>'}
  </div>`;
  return `<section class="atlas leg-${b}" aria-label="Las Tres Olas"><section class="zone">${header}
- ${land?'':`<div class="sea" data-done="${end-b*6}"><canvas class="route" width="600" aria-hidden="true"></canvas>
+ ${land?`<div class="vessel beached" aria-hidden="true">${art('boat',48)}</div>`:`<div class="sea" data-done="${end-b*6}"><canvas class="route" width="600" aria-hidden="true"></canvas>
+ ${passed?'':`<div class="vessel" aria-hidden="true">${art('boat',end)}</div>`}
  ${checkpointThemes(cp).map((t,k)=>{
     const r=resultFor(t.id),open=themeUnlocked(t.id),j=b*6+k,won=j<end;
     const pos=[50,24,36,68,76,45][k];
     return `<button class="isle ${open?won?'won':'ready':'sealed'}" style="left:${b%2?100-pos:pos}%;top:${k*202}px" data-topic="${t.id}" aria-label="Nivel ${j+1}. ${escapeHTML(t.name)}. ${escapeHTML(story[j].item)}. ${open?r.stars+' estrellas':'Bloqueado'}">
-     <span class="land">${art(won?symbols[j]:open?'boat':'lock',j)}<b>${j+1}</b><i class="padlock"></i></span>
+     <span class="land">${open&&!won?'':art(won?symbols[j]:'lock',j)}<b>${j+1}</b><i class="padlock"></i></span>
      <span class="isle-label">${escapeHTML(t.name.replace(" · Parte "," · "))}<small>${escapeHTML(story[j].item)}</small>${starRow(r.stars)}</span></button>`;
    }).join("")}
    <button class="treasure ${passed?'won':ready?'ready':'sealed'}" style="left:50%;top:1212px" data-checkpoint="${cp.id}" ${ready?'':'disabled'}>
@@ -368,16 +372,20 @@ window.addEventListener("resize",()=>{
 });
 function mountAtlas(){
  mapWidth=root.querySelector(".sea")?.clientWidth||0;
- drawAtlas(root);
  const target=destination;
+ drawAtlas(root,!!target?.unlock);
  destination=null;
  const el=target?.selector?root.querySelector(target.selector):null;
  if(!el || (el.offsetTop===0 && target.unlock)) window.scrollTo(0,0);
  if(!el)return;
  if(target?.unlock){el.classList.add("unlock");el.closest(".zone").classList.add("arrive");}
- if(el.offsetTop!==0 || !target.unlock){
-  requestAnimationFrame(()=>el.scrollIntoView({block:"center",behavior:"instant"}));
- }
+ if(target.unlock && el.offsetTop){
+  // Frame both ends of the crossing between the sticky toolbar and bottom navigation.
+  const top=root.querySelector(".learning-header").offsetHeight+12;
+  const bottom=window.innerHeight-document.querySelector(".bottom-nav").offsetHeight;
+  const midpoint=el.getBoundingClientRect().top+window.scrollY-32;
+  window.scrollTo({top:midpoint-(top+bottom)/2,behavior:"instant"});
+ }else if(!target.unlock) el.scrollIntoView({block:"center",behavior:"instant"});
 }
 function returnToMap(selector,unlock=false){
  const block=CHECKPOINTS.findIndex(c=>chestSelector(c.id)===selector||checkpointThemes(c).some(t=>islandSelector(t.id)===selector));

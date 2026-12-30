@@ -34,6 +34,7 @@ function paint(c){
   return;
  }
  if(!n){
+  g.clearRect(0,0,160,120);
   oval(80,76,45,20,"#fff");oval(80,76,40,16,"#1eb9bb");
   oval(80,76,32,12,"#eaffff");
   box(73,44,13,38,6,"#995334");box(69,32,22,28,10,"#ffc681");
@@ -41,57 +42,145 @@ function paint(c){
   box(63,41,11,8,4,"#ffc681");
   return;
  }
+ // Looking down on the craft, bow towards the next waypoint.
+ g.clearRect(0,0,160,120);
+ g.save();
+ g.translate(80,58);
+ g.rotate(-.16);
+ const plank=(x,y,w,h)=>{
+  box(x-1,y-1,w+2,h+2,3,"#542d22");
+  box(x,y,w,h,2,"#b86430");box(x+1,y+1,w-3,h-4,2,"#ed9f4b");
+  box(x+1,y+1,2,h-4,1,"#ffda82");
+  box(x+w*.6,y+h*.32,1,h*.45,1,"#ba692d");
+  for(const yy of [y+5,y+h-6])oval(x+w/2,yy,1.3,1.3,dark);
+ };
+ if(n<6){
+  g.rotate(.95);
+  if(n>=5)for(const y of [-27,13]){
+   box(-30,y,60,21,6,dark);box(-29,y+2,58,16,6,"#d98032");
+   for(const x of [-21,16])box(x,y,5,21,1,"#345579");
+  }
+  plank(n<3?-9:-19,-44,18,89);
+  if(n>=3)plank(1,-41,18,86);
+  if(n>=2)for(const y of [-30,24])for(let i=0;i<3;i++)
+   box(n<3?-11:-21,y+3*i,n<3?22:42,2.7,1,"#fff0ab");
+  if(n>=4)for(let j=-15;j<=15;j+=6){
+   box(j,-15,1,30,0,"#773b28");box(-15,j,30,1,0,"#773b28");
+  }
+  g.restore();return;
+ }
+ function hull(color,scale){
+  g.save();g.scale(scale,scale);g.fillStyle=color;
+  g.beginPath();g.moveTo(-26,-46);g.lineTo(26,-46);
+  g.bezierCurveTo(39,-7,34,32,0,55);
+  g.bezierCurveTo(-34,32,-39,-7,-26,-46);g.fill();g.restore();
+ }
+ hull("#592d20",1);hull("#ffda83",.93);hull("#8e4829",.81);
+ for(let i=-2;i<=2;i++)plank(i*9-4,-35,8,74-Math.abs(i)*10);
+ if(n>=7)for(const dir of [-1,1]){
+  g.save();g.scale(dir,1);g.translate(19,1);g.rotate(-.48);
+  box(-9,-3,58,6,2,dark);box(-8,-2,56,3,1,light);
+  box(37,-6,20,12,4,dark);box(38,-5,18,9,3,gold);g.restore();
+ }
+ if(n>=9){box(-25,-14,50,10,2,dark);box(-24,-14,48,7,2,"#ffbb57")}
+ if(n>=10){oval(8,-25,10,9,dark);oval(8,-26,9,8,"#ffc567");oval(8,-26,6,5,"#98561c")}
+ if(n>=15)box(-17,11,30,10,3,"#38a4ae");
  const mast=n>=21&&(n<36||n>=41);
- if(mast)box(76,8,6,79,3,dark);
- if(n>=23&&mast){
-  poly("#fbf6d2",85,10,n>=42?121:144,64,85,59);
-  poly("#f6ac40",85,48,n>=42?121:144,64,85,59);
-  poly("#ed6740",78,6,51,13,78,19);
+ if(mast){oval(0,1,8,8,dark);oval(0,1,5,5,light)}
+ if(mast&&n>=23){
+  g.save();g.rotate(.26);
+  if(n>=42)g.scale(.72,.76);
+  box(-41,-2,82,5,2,dark);
+  g.fillStyle="#fff6d5";g.beginPath();g.moveTo(-39,0);
+  g.quadraticCurveTo(0,17,39,0);g.quadraticCurveTo(0,69,-39,0);g.fill();
+  g.fillStyle="#e65a33";g.beginPath();g.moveTo(-28,6);
+  g.quadraticCurveTo(0,38,28,6);g.quadraticCurveTo(0,52,-28,6);g.fill();
+  poly("#fb593a",-2,1,-29,-10,-14,-12,-30,-21,2,-6);
+  oval(0,0,4,4,dark);g.restore();
  }
- if(n>=5)for(const x of [39,98]){
-  box(x,62,23,36,9,dark);box(x+2,63,19,31,8,"#e39b43");
-  for(const y of [68,87])box(x,y,23,5,2,"#3d5267");
- }
- for(let i=0;i<(n>=3?2:1);i++){
-  const y=76+i*11;
-  box(21,y,119,13,4,dark);box(23,y+1,115,8,3,"#e69237");box(24,y+1,110,3,1,"#ffcf6a");
- }
- if(n>=2)for(let x of [36,41,114,119])box(x,74,4,n>=3?26:16,2,"#ffeab1");
- if(n>=6){
-  poly(dark,9,65,150,65,124,99,37,99);
-  poly("#bc612b",19,68,141,68,123,91,38,91);
-  box(9,63,141,7,3,"#ffc35c");box(26,78,108,4,2,"#813e22");
- }
- if(n>=7){poly(dark,80,58,86,62,36,105,30,99);poly("#ffad36",57,77,65,85,36,110,22,101)}
+ if(n>=31){oval(-12,-27,9,9,"#ffa72f99");oval(-12,-27,5,5,gold);oval(-12,-27,3,3,"#fffccc")}
  if(n>=18){
-  oval(40,54,18,10,"white");oval(51,44,9,10,"white");oval(54,42,2,2,dark);
-  poly(gold,58,43,69,47,58,49);poly("#7ea6c7",14,44,44,51,37,60);
+  g.translate(43,-31);g.rotate(.45);
+  poly("#fff",0,1,-9,-5,-20,1,-10,-10,0,-5,10,-10,20,1,9,-5);
+  oval(0,-2,4,9,"white");poly(gold,-2,6,0,11,2,6);
  }
- if(n>=31){box(102,50,12,17,3,dark);box(104,53,8,10,2,light)}
+ g.restore();
 }
-export function drawAtlas(root){
+// The dots and the travelling marker use the same path, sampled by distance.
+export function crossing([x,y],[u,v],width){
+ const edge=Math.max(16,Math.min(width-16,x+Math.sign(u-x)*Math.min(width*.39,177)));
+ const points=[[x,y]];
+ for(let k=1;k<200;k++){
+  const t=k/200,a=1-t;
+  const px=x*a*a*a+3*a*t*edge+u*t*t*t;
+  const py=y+(v-y)*t*t*(3-2*t);
+  const [lastX,lastY]=points.at(-1);
+  if(Math.hypot(px-lastX,py-lastY)>=6)points.push([px,py]);
+ }
+ points.push([u,v]);
+ return points;
+}
+
+export function drawAtlas(root,advance=false){
  root.querySelectorAll("canvas[data-art]").forEach(paint);
  for(const zone of root.querySelectorAll(".sea")){
-   const route=zone.querySelector("canvas.route"),g=route.getContext("2d");
-   const width=zone.clientWidth;
-   const points=[...zone.querySelectorAll(".isle,.treasure")].map(b=>[parseFloat(b.style.left)*width/100,b.offsetTop+69]);
-   route.width=width*2;
-   route.height=zone.offsetHeight*2;
-   g.scale(2,2);
-   for(let i=1;i<points.length;i++){
-    const [x,y]=points[i-1],[u,v]=points[i];
-    const dir=u>x?1:-1;
-    const edge=Math.max(15,Math.min(width-15,x+dir*Math.min(width*.39,177)));
-    let lastX=x,lastY=y;
-    for(let k=1;k<=140;k++){
-      const t=k/140,a=1-t;
-      const px=x*a*a*a+3*a*a*t*edge+3*a*t*t*edge+u*t*t*t;
-      const py=y+(v-y)*t*t*(3-2*t);
-      if(Math.hypot(px-lastX,py-lastY)<13)continue;
-      lastX=px;lastY=py;
-      g.beginPath();g.arc(px,py,3.2,0,Math.PI*2);
-      g.fillStyle=i<=+zone.dataset.done?"#ffaf17":"#fff";g.fill();
+  const route=zone.querySelector("canvas.route"),g=route.getContext("2d");
+  const width=zone.clientWidth,done=Number(zone.dataset.done);
+  const points=[...zone.querySelectorAll(".isle,.treasure")].map((b,i)=>[
+   parseFloat(b.style.left)*width/100+(i===6?Math.min(104,width*.29):0),b.offsetTop+(i===6?32:56)
+  ]);
+  const ship=zone.querySelector(".vessel");
+  const travel=advance && ship && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [endX,endY]=points[done];
+  if(ship){
+   ship.getAnimations().forEach(a=>a.cancel());
+   ship.style.left=endX+"px";
+   ship.style.top=endY+"px";
+  }
+  route.width=width*2;
+  route.height=zone.offsetHeight*2;
+  g.scale(2,2);
+  g.lineWidth=2;
+  g.strokeStyle="#063854a8";
+  const dot=([x,y],lit)=>{
+   g.beginPath();g.arc(x,y,4,0,Math.PI*2);
+   g.fillStyle=lit?"#ffd14a":"#fff";g.stroke();g.fill();
+  };
+  let path;
+  for(let i=1;i<points.length;i++){
+   const segment=crossing(points[i-1],points[i],width);
+   if(i===done)path=segment;
+   for(let j=2;j<segment.length-1;j+=2)dot(segment[j],i<done || i===done&&!travel);
+  }
+  if(!travel)continue;
+  // Enter a newly unlocked stretch from above its first waypoint.
+  if(!path)path=crossing([width*.16,-48],points[0],width);
+  ship.classList.add("sailing");
+  const animation=ship.animate(path.map(([x,y],j)=>{
+   const [a,b]=path[Math.max(0,j-2)],[c,d]=path[Math.min(path.length-1,j+2)];
+   const angle=Math.atan2(a-c,d-b)*Math.min(1,j/6,(path.length-1-j)/6);
+   return {transform:'translate('+(x-endX)+'px,'+(y-endY)+'px) rotate('+angle+'rad)'};
+  }),{duration:1550,delay:140,easing:"ease-in-out",fill:"backwards"});
+  animation.onfinish=animation.oncancel=()=>ship.classList.remove("sailing");
+  let next=2;
+  function trail(){
+   if(!ship.isConnected || animation.playState==="idle")return;
+   const progress=animation.effect.getComputedTiming().progress??1;
+   while(next<path.length-1 && next<=(path.length-1)*progress){
+    if(done){
+     const [x,y]=path[next];
+     dot(path[next],true);
+     const spray=document.createElement("i");
+     spray.className="spray";
+     spray.style.left=x+"px";
+     spray.style.top=y+"px";
+     zone.append(spray);
+     spray.animate([{transform:"scale(.25)",opacity:.95},{transform:"scale(1.7)",opacity:0}],{duration:570}).onfinish=()=>spray.remove();
     }
+    next+=2;
    }
+   if(animation.playState!=="finished")requestAnimationFrame(trail);
+  }
+  requestAnimationFrame(trail);
  }
 }

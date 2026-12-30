@@ -17,6 +17,7 @@ try {
   assert.deepEqual(voyage(),{section:b,count:i});
   assert(themeUnlocked(t.id));
   const html=renderHome();
+  assert(html.includes('data-depth="'+i+'"'));
   assert(html.includes('scene'+b+'.webp') && !html.includes('scene8.webp'));
   assert.equal(html.match(/data-topic=/g).length,6);
   assert(html.includes('data-art="boat" data-open="'+i+'"'));
@@ -38,7 +39,21 @@ try {
  }
  assert.deepEqual(voyage(),{section:8,count:48});
  assert(renderHome().includes("Una noche en seco"));
+ assert(renderHome().includes('data-depth="49"'));
  assert(!renderHome().includes("data-topic="));
  for(let b=0;b<=8;b++)assert(fs.statSync('voyage/scene'+b+'.webp').size>1000);
  console.log('OK · 48 hitos, 8 cofres, llegada a A2 y 9 fondos');
 }finally{fs.rmSync(tmp,{force:true})}
+const {crossing}=await import('../src/atlas.js');
+for(const width of [280,360,600]){
+ for(const sign of [1,-1]){
+  const nodes=[50,24,36,68,76,45,50].map((x,i)=>[width*(50+sign*(x-50))/100+(i===6?Math.min(104,width*.29):0),202*i+(i===6?32:56)]);
+  for(let i=1;i<nodes.length;i++){
+   const path=crossing(nodes[i-1],nodes[i],width);
+   assert.deepEqual(path[0],nodes[i-1]);
+   assert.deepEqual(path.at(-1),nodes[i]);
+   assert(path.every(([x,y],j)=>x>=0&&x<=width&&(!j||y>=path[j-1][1])));
+  }
+ }
+}
+console.log("OK · 36 recorridos en ambas direcciones");

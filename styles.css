@@ -292,8 +292,6 @@ body:has(.atlas){background-color:#94deea;background-image:radial-gradient(ellip
 .zone header h2{margin:1px 0 0;font-size:clamp(17px,4vw,21px);line-height:1.2}
 .zone+.zone{border-top:3px dashed #ffffffab;padding-top:22px}
 .sea{height:1436px;position:relative;margin:10px auto 0}
-.sea:before,.sea:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 20px 6px at 40px 30px,transparent 72%,#ffffff66 76% 88%,transparent 95%) 0 0/169px 147px}
-.sea:after{background-position:53px 61px;opacity:.65}
 .route{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .isle,.treasure{z-index:1;position:absolute;transform:translateX(-50%);border:0;background:none;display:flex;flex-direction:column;align-items:center;width:min(46%,206px);padding:0;border-radius:16px;touch-action:manipulation}
 .land{position:relative;display:block;width:min(100%,152px);height:111px;transition:transform .2s}
@@ -375,9 +373,6 @@ body:has(.leg-5){--sky:#446a99;--deep:#12264e}
 body:has(.leg-6){--sky:#637d96;--deep:#20364f}
 body:has(.leg-7){--sky:#ffe7ab;--deep:#118c9e}
 body:has(.leg-8){--sky:#ffebbe;--deep:#589b83}
-.panorama{position:relative;overflow:hidden;border-radius:26px 26px 0 0;background:#175273;color:white;text-align:left;isolation:isolate}
-.panorama img{display:block;width:100%;aspect-ratio:2.18;object-fit:cover;animation:tide 16s ease-in-out infinite alternate}
-.panorama>div{position:absolute;inset:auto 0 0;padding:40px 6% 14px;background:linear-gradient(transparent,#06293de8);text-shadow:0 2px 6px #002539}
 .panorama small{font-size:11px;font-weight:850;letter-spacing:1.6px}
 .panorama h2{margin:2px 0 0;color:white;font-size:clamp(23px,6vw,34px);line-height:1.12}
 .logbook{padding:10px 5% 16px;background:#fffdf6;color:#18435b;border-radius:0 0 24px 24px;box-shadow:0 6px 0 #17436228;text-align:left;font-size:14px;line-height:1.45}
@@ -398,13 +393,43 @@ body:has(.leg-8){--sky:#ffebbe;--deep:#589b83}
 .isle-label small{display:block;color:#317787;margin-top:3px;font-size:11px}
 .isle .land b{left:78%;top:75%;width:35px;height:35px;font-size:15px}
 .isle .padlock{top:55%}
-.isle.ready .land canvas{animation:bob 3s ease-in-out infinite;filter:drop-shadow(0 3px 6px #fff9)}
-.isle.unlock .land canvas{animation:colorize .8s both,bob 3s 1.9s ease-in-out infinite}
-.sea:after{animation:drift 14s ease-in-out alternate infinite}
 .treasure small{background:#fffc;border-radius:15px;padding:4px 10px}
-@keyframes tide{to{transform:scale(1.055) translateY(-1%)}}
 @keyframes bob{0%,100%{transform:translateY(-3px) rotate(-3deg)}50%{transform:translateY(3px) rotate(3deg)}}
-@keyframes drift{to{background-position:89px 68px}}
 @keyframes shore{from{opacity:0;transform:translateY(14px)}}
-@media(max-width:500px){.panorama img{aspect-ratio:1.8}.logbook{font-size:13px}.isle-label small{font-size:10px}}
+@media(max-width:500px){.logbook{font-size:13px}.isle-label small{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.atlas *,.atlas *::after,.atlas *::before,.celebrate .prize,.loot canvas{animation:none!important;transition:none!important}.unlock .padlock{display:none}}
+
+/* The ocean fills the viewport. The chart and vessel scroll together above it. */
+body:has(.atlas){isolation:isolate}
+.seascape{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+.panorama{color:white;text-shadow:0 2px 6px #002539;padding:10px 0 15px}
+.panorama>div{display:inline-block;background:#042e4ac9;padding:9px 26px 12px;border:1px solid #fff6;border-radius:22px}
+.logbook{background:#fffcf2ee;backdrop-filter:blur(8px);border:1px solid #fff;border-radius:22px;padding:12px 16px}
+.logbook nav button,.logbook summary,#sail{line-height:38px}
+.logbook .tale summary{background:transparent;text-align:left;line-height:1.25;padding:11px 3px;font-size:16px}
+.log-illustration{width:100%;border-radius:14px;margin-top:8px}
+.leg-8 .logbook{margin-top:45vh}
+.sea{margin-top:22px}
+.isle-label{box-shadow:0 3px 0 #06496373,0 6px 16px #04273d38}
+.vessel{position:absolute;width:min(144px,37%);aspect-ratio:4/3;translate:-50% -50%;pointer-events:none;z-index:3;isolation:isolate}
+.vessel canvas{display:block;width:100%;height:100%;filter:drop-shadow(2px 6px 3px #001c3d9e);animation:bob 3s ease-in-out infinite}
+.vessel::before,.vessel::after{content:"";position:absolute;inset:14% 19%;border-radius:50%;border:2px solid #d6ffffb8;animation:ripple 3s infinite;z-index:-1;background:#7edee82b}
+.vessel::after{animation-delay:-1.5s}
+.vessel.sailing::before,.vessel.sailing::after{border-width:4px;animation-duration:.7s}
+.vessel.sailing::after{animation-delay:-.35s}
+.sea[data-done="6"] .vessel{width:min(112px,28%)}
+.isle.ready{z-index:4}
+.isle.ready .land b{left:86%;top:80%}
+.isle.ready .land{filter:drop-shadow(0 3px 5px #052d4688)}
+.isle.ready .isle-label{border:2px solid #85c735}
+.arrive .route{animation:none}
+.arrive .unlock .padlock{animation-delay:1.36s}
+.arrive .unlock .padlock:before{animation-delay:1.36s}
+.arrive .unlock .land{animation-delay:1.85s}
+@keyframes ripple{from{transform:scale(.7);opacity:.95}to{transform:scale(1.48);opacity:0}}
+@media(prefers-reduced-motion:reduce){.vessel canvas,.vessel::before,.vessel::after{animation:none}}
+.spray{position:absolute;width:25px;height:20px;translate:-50% -50%;border:2px solid #fff9;border-radius:50%;pointer-events:none}
+.leg-8 .beached{position:fixed;top:61%;left:25%;z-index:0;animation:landfall 2.4s ease-out both}
+.leg-8 .logbook,.leg-8 .panorama{position:relative;z-index:1}
+.leg-8 .beached canvas{animation:none}
+@keyframes landfall{from{transform:translate(18vw,-36vh) rotate(25deg)}to{transform:rotate(-25deg)}}
