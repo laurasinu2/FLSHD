@@ -408,7 +408,6 @@ body:has(.atlas){isolation:isolate}
 .logbook nav button,.logbook summary,#sail{line-height:38px}
 .logbook .tale summary{background:transparent;text-align:left;line-height:1.25;padding:11px 3px;font-size:16px}
 .log-illustration{width:100%;border-radius:14px;margin-top:8px}
-.leg-8 .logbook{margin-top:45vh}
 .sea{margin-top:22px}
 .isle-label{box-shadow:0 3px 0 #06496373,0 6px 16px #04273d38}
 .vessel{position:absolute;width:min(144px,37%);aspect-ratio:4/3;translate:-50% -50%;pointer-events:none;z-index:3;isolation:isolate}
@@ -430,6 +429,46 @@ body:has(.atlas){isolation:isolate}
 @media(prefers-reduced-motion:reduce){.vessel canvas,.vessel::before,.vessel::after{animation:none}}
 .spray{position:absolute;width:25px;height:20px;translate:-50% -50%;border:2px solid #fff9;border-radius:50%;pointer-events:none}
 .leg-8 .beached{position:fixed;top:61%;left:25%;z-index:0;animation:landfall 2.4s ease-out both}
-.leg-8 .logbook,.leg-8 .panorama{position:relative;z-index:1}
+.leg-8 .panorama{position:relative;z-index:1}
 .leg-8 .beached canvas{animation:none}
 @keyframes landfall{from{transform:translate(18vw,-36vh) rotate(25deg)}to{transform:rotate(-25deg)}}
+
+/* Bitácora lateral. El mapa conserva su posición al abrirla. */
+.journal{position:fixed;top:146px;right:max(16px,calc(50vw - 620px));z-index:8;color:#16405a;text-align:right}
+.journal>summary{display:inline-flex;align-items:center;gap:8px;cursor:pointer;list-style:none;padding:0 10px 0 13px;min-height:44px;background:#fffdf4;border:1px solid #fff;border-radius:16px;box-shadow:0 3px 0 #06496366,0 6px 16px #04273d38;font-weight:850;font-size:13px}
+.journal>summary::-webkit-details-marker{display:none}
+.journal>summary b{background:#dff2ef;color:#13546a;padding:4px 7px;border-radius:9px;font-size:11px}
+.journal>summary i{display:none;font:22px/1 system-ui}
+.journal[open]>summary i{display:block}
+.journal[open]>summary{background:#104860;color:white}
+.journal .logbook{width:min(282px,calc(100vw - 24px));max-height:calc(100dvh - 295px);overflow:auto;overscroll-behavior:contain;margin-top:8px;padding:10px 12px;font-size:13px;border-radius:18px;background:#fffdf6fa;box-shadow:0 10px 30px #00223c40}
+.journal .tale summary{font-size:14px}
+.journal .prize{font-size:12px;padding:8px}
+.journal .prize>span{font-size:22px}
+.journal .logbook nav{gap:4px}
+.journal .logbook nav button{min-width:36px}
+.journal .logbook details>div{max-height:none;overflow:visible}
+.journal .logbook nav details[open]{min-width:0}
+.journal .logbook nav:has(details[open]){display:grid;grid-template-columns:36px 1fr 36px}
+.journal .logbook nav details[open]{grid-column:1/-1;grid-row:1}
+.journal .logbook nav details[open] summary{margin:0 40px}
+.journal .logbook nav:has(details[open]) button{grid-row:1;z-index:1}
+.journal .logbook nav:has(details[open]) button:last-child{grid-column:3}
+.journal .logbook nav:has(details[open]) button:first-child{grid-column:1}
+@media(max-width:940px){
+ .journal{right:12px}
+ .journal:not([open])>summary{flex-direction:column;justify-content:center;gap:2px;width:48px;height:54px;padding:4px}
+ .journal:not([open])>summary span{display:none}
+ .journal:not([open])>summary b{font-size:10px;padding:1px 4px}
+ .panorama{padding-inline:48px}
+ .panorama>div{padding-inline:12px}
+ .panorama small{font-size:10px;letter-spacing:1px}
+}
+@media(max-width:700px){
+ .journal{position:absolute;right:0;top:10px}
+ .journal[open]{max-width:100%}
+}
+@media(max-height:520px){
+ .journal[open]{position:fixed;top:8px;right:10px;z-index:31}
+ .journal .logbook{max-height:calc(100dvh - 78px)}
+}

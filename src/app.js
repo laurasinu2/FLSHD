@@ -337,19 +337,24 @@ function renderHome(){
  const header=`<canvas class="seascape" data-depth="${land?49:end}" aria-hidden="true"></canvas><div class="panorama">
  <div><small>LAS TRES OLAS · ${land?'A2':'A1 · TRAMO '+(b+1)+' / 8'}</small>
  <h2>${zoneNames[b]}</h2></div></div>
+ <details class="journal">
+ <summary title="Bitácora" aria-label="Bitácora, ${count} de 48 hitos">
+ <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/><path d="M16 5v7l2-2 2 2V5"/></svg>
+ <span>Bitácora</span><b>${count}/48</b><i aria-hidden="true">×</i>
+ </summary>
  <div class="logbook">
  <nav aria-label="Tramos del viaje">
  <button data-leg="${b-1}" aria-label="Tramo anterior" ${b?'':'disabled'}>‹</button>
- <details><summary>Bitácora · ${count}/48</summary>
+ <details><summary>Recompensas · ${count}</summary>
  <div><img class="log-illustration" loading="lazy" src="./voyage/scene${b}.webp" alt="">${count?story.slice(0,count).map((h,k)=>(h.scene?chapter(k):'')+reward(k)).join(""):"Tu viaje empieza en el agua. Consigue dos estrellas para recuperar la primera tabla."}</div></details>
  <button data-leg="${b+1}" aria-label="Tramo siguiente" ${b<section?'':'disabled'}>›</button>
  </nav>
- <details class="tale" ${land||story[i].scene?'open':''}><summary>${escapeHTML(story[i].chapter)}</summary>
+ <details class="tale" open><summary>${escapeHTML(story[i].chapter)}</summary>
  <p>${escapeHTML(story.slice(0,i+1).reverse().find(x=>x.scene).scene)}</p></details>
  ${land?'<strong>A1 completado · Las actividades de A2 llegarán más adelante.</strong>':
  end>b*6?reward(end-1):''}
  ${b<section?'<button class="btn secondary" data-leg="'+section+'">Volver a mi viaje</button>':land?'':'<button id="sail">Ir al siguiente reto ↓</button>'}
- </div>`;
+ </div></details>`;
  return `<section class="atlas leg-${b}" aria-label="Las Tres Olas"><section class="zone">${header}
  ${land?`<div class="vessel beached" aria-hidden="true">${art('boat',48)}</div>`:`<div class="sea" data-done="${end-b*6}"><canvas class="route" width="600" aria-hidden="true"></canvas>
  ${passed?'':`<div class="vessel" aria-hidden="true">${art('boat',end)}</div>`}
@@ -731,6 +736,8 @@ function clearTip(){
  document.getElementById("word-tip")?.remove();
 }
 document.addEventListener("click",event=>{
+ const journal=root.querySelector(".journal[open]");
+ if(journal&&!journal.contains(event.target))journal.open=false;
  const b=event.target.closest(".gloss");
  const close=b?.hasAttribute("aria-describedby");
  clearTip();
@@ -743,7 +750,12 @@ document.addEventListener("click",event=>{
  tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-6,r.left+(r.width-tip.offsetWidth)/2))+"px";
  tip.style.top=(r.top>tip.offsetHeight+12?r.top-tip.offsetHeight-6:r.bottom+6)+"px";
 });
-document.addEventListener("keydown",e=>{if(e.key==="Escape")clearTip()});
+document.addEventListener("keydown",e=>{
+ if(e.key!=="Escape")return;
+ clearTip();
+ const journal=root.querySelector(".journal[open]");
+ if(journal){journal.open=false;journal.querySelector("summary").focus({preventScroll:true})}
+});
 window.addEventListener("scroll",clearTip,true);
 window.addEventListener("resize",clearTip);
 function prepareChoiceQuestion(word) {
@@ -1453,7 +1465,10 @@ function bind() {
     render();
   }));
   document.querySelector("#sail")?.addEventListener("click",()=>{
-    root.querySelector(".ready")?.scrollIntoView({block:"center"});
+    root.querySelector(".journal").open=false;
+    const goal=root.querySelector(".ready");
+    goal?.focus({preventScroll:true});
+    goal?.scrollIntoView({block:"center"});
   });
   document.querySelector("#openAccount")?.addEventListener("click",()=>{state.screen="account";render();});
   bindAccount();
